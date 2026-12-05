@@ -127,12 +127,12 @@ void ApplySoftBentoTheme(QMainWindow *window) {
             background-color: #EFF6FF; border: 2px solid #1E40AF;
         }
         QPushButton#atomNavBtn {
-            background-color: transparent; color: #475569; border: none;
-            border-radius: 12px; padding: 8px 14px; text-align: center; font-size: 13px; font-weight: 600;
+            background-color: #F8FAFC; color: #334155; border: 1px solid #CBD5E1;
+            border-radius: 12px; padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
         }
-        QPushButton#atomNavBtn:hover { background-color: #F1F5F9; color: #0F172A; }
+        QPushButton#atomNavBtn:hover { background-color: #E0E7FF; color: #1E40AF; border-color: #93C5FD; }
         QPushButton#atomNavBtn[active="true"] {
-            background-color: #E0E7FF; color: #1E40AF; font-weight: 700;
+            background-color: #1E40AF; color: #FFFFFF; border: 1px solid #1E40AF; font-weight: 700;
         }
         QPushButton {
             background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1;
@@ -140,9 +140,17 @@ void ApplySoftBentoTheme(QMainWindow *window) {
         }
         QPushButton:hover { background-color: #E0E7FF; color: #1E40AF; border-color: #93C5FD; }
         QPushButton#atomPrimaryBtn {
-            background-color: #1E40AF; color: #FFFFFF; border: none; font-weight: 700; border-radius: 14px;
+            background-color: #1E40AF; color: #FFFFFF; border: 1px solid #1E40AF;
+            font-weight: 700; border-radius: 12px; padding: 9px 18px;
         }
-        QPushButton#atomPrimaryBtn:hover { background-color: #1D4ED8; }
+        QPushButton#atomPrimaryBtn:hover { background-color: #1D4ED8; border-color: #1D4ED8; }
+        QCheckBox { color: #0F172A; spacing: 10px; font-size: 14px; }
+        QCheckBox::indicator {
+            width: 18px; height: 18px; border: 2px solid #64748B; border-radius: 5px; background-color: #FFFFFF;
+        }
+        QCheckBox::indicator:checked {
+            background-color: #1E40AF; border: 2px solid #1E40AF;
+        }
         QPushButton#atomPowerBtn {
             background-color: #1E40AF; color: #FFFFFF; border: 6px solid #DBEAFE;
             border-radius: 90px; font-size: 44px; font-weight: 700;
@@ -162,7 +170,8 @@ void ApplySoftBentoTheme(QMainWindow *window) {
             background-color: #E2E8F0; border: none; border-radius: 5px; height: 10px; text-align: center;
         }
         QProgressBar::chunk { background-color: #1E40AF; border-radius: 5px; }
-        QScrollArea { border: none; background: transparent; }
+        QScrollArea { border: none; background-color: #EEF2F7; }
+        QScrollArea > QWidget > QWidget { background-color: #EEF2F7; }
         QLabel#atomH1 { font-size: 26px; font-weight: 800; color: #0F172A; }
         QLabel#atomMuted { color: #64748B; font-size: 13px; }
         QLabel#atomBadge {
@@ -212,7 +221,8 @@ public:
         setCursor(Qt::PointingHandCursor);
         auto *anim = new QTimer(this);
         connect(anim, &QTimer::timeout, this, [this] {
-            m_phase += m_connected ? 0.065 : 0.025;
+            if (!m_connected) return;
+            m_phase += 0.065;
             if (m_phase > 628.3185) m_phase = 0.0;
             update();
         });
@@ -594,7 +604,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto *sc1Title = new QLabel("Подключение", setCard1);
     sc1Title->setStyleSheet("font-size: 15px; font-weight: 700; color: #0F172A;");
     auto *chkSysProxy = new QCheckBox("Системный прокси Windows (браузеры и программы)", setCard1);
-    auto *chkTun = new QCheckBox("TUN-режим (весь трафик компьютера, включая игры)", setCard1);
+    auto *chkTun = new QCheckBox("Раздельное туннелирование (весь трафик + выбор приложений в обход VPN)", setCard1);
+    auto *splitAppsBtn = new QPushButton("Выбрать приложения в обход VPN...", setCard1);
     auto *chkAutoStart = new QCheckBox("Включать VPN автоматически при запуске", setCard1);
     if (Configs::dataManager && Configs::dataManager->settingsRepo) {
         chkSysProxy->setChecked(Configs::dataManager->settingsRepo->spmode_system_proxy);
@@ -608,6 +619,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     sc1->addWidget(sc1Title);
     sc1->addWidget(chkSysProxy);
     sc1->addWidget(chkTun);
+    sc1->addWidget(splitAppsBtn, 0, Qt::AlignLeft);
     sc1->addWidget(chkAutoStart);
     setHostLay->addWidget(setCard1);
 
@@ -866,7 +878,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             accEmailLbl->setText(session->email);
             accTariffBadge->setText(session->tariff.toUpper());
             accExpLbl->setText("Активен до: " + (session->expiresAt.isEmpty() ? "—" : session->expiresAt));
-            navProfile->setText(dispName);
+            navProfile->setText("Профиль");
             const QString trText = QString("%1 из %2 ГБ").arg(session->usedGb, 0, 'f', 1).arg(session->totalGb, 0, 'f', 1);
             trVal->setText(trText);
             profTrLbl->setText(trText + " в месяц • Подписка активна");
@@ -1002,7 +1014,9 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     QObject::connect(devBtn, &QPushButton::clicked, window, [window, session] {
         QDialog dlg(window);
         dlg.setWindowTitle("Устройства и входы — AtomVPN");
-        dlg.resize(520, 440);
+        dlg.resize(780, 540);
+        dlg.setMinimumSize(680, 460);
+        dlg.setStyleSheet("QDialog { background-color: #EEF2F7; color: #0F172A; }");
         auto *lay = new QVBoxLayout(&dlg);
         lay->setContentsMargins(20, 20, 20, 20);
         lay->setSpacing(12);
@@ -1025,7 +1039,9 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
         auto *scroll = new QScrollArea(&dlg);
         scroll->setWidgetResizable(true);
+        scroll->setStyleSheet("QScrollArea { background-color: #EEF2F7; border: none; }");
         auto *host = new QWidget(scroll);
+        host->setStyleSheet("background-color: #EEF2F7;");
         auto *listLay = new QVBoxLayout(host);
         listLay->setSpacing(8);
         scroll->setWidget(host);
@@ -1055,9 +1071,10 @@ void SetupAtomVpnIntegration(QMainWindow *window,
                 col->addWidget(nm);
                 col->addWidget(meta);
                 auto *actBtn = new QPushButton(active ? "Удалить" : "Вернуть", card);
+                actBtn->setMinimumWidth(115);
                 actBtn->setStyleSheet(active
-                    ? "color: #DC2626; border: 1px solid #FECACA; background: #FEF2F2;"
-                    : "color: #1E40AF; border: 1px solid #BFDBFE; background: #EFF6FF;");
+                    ? "color: #DC2626; border: 1px solid #FECACA; background: #FEF2F2; font-weight: 700;"
+                    : "color: #1E40AF; border: 1px solid #BFDBFE; background: #EFF6FF; font-weight: 700;");
                 QObject::connect(actBtn, &QPushButton::clicked, card, [i, active, renderPtr] {
                     QSettings s2("AtomVPN", "ThroneClient");
                     QJsonArray a2 = QJsonDocument::fromJson(s2.value("devices_json").toString().toUtf8()).array();
@@ -1107,8 +1124,39 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         }
     });
 
+    QObject::connect(splitAppsBtn, &QPushButton::clicked, window, [window] {
+        QDialog dlg(window);
+        dlg.setWindowTitle("Приложения в обход VPN — AtomVPN");
+        dlg.resize(620, 440);
+        dlg.setStyleSheet("QDialog { background-color: #EEF2F7; color: #0F172A; }");
+        auto *lay = new QVBoxLayout(&dlg);
+        lay->setContentsMargins(20, 20, 20, 20);
+        lay->setSpacing(12);
+        auto *lbl = new QLabel("Укажите имена процессов (.exe), которые должны работать напрямую без VPN (по одному на строке):", &dlg);
+        lbl->setWordWrap(true);
+        auto *edit = new QTextEdit(&dlg);
+        QSettings st("AtomVPN", "ThroneClient");
+        edit->setPlainText(st.value("bypassApps", "steam.exe\ndiscord.exe\ntelegram.exe").toString());
+        auto *btnRow = new QHBoxLayout();
+        auto *saveBtn = new QPushButton("Сохранить", &dlg);
+        saveBtn->setObjectName("atomPrimaryBtn");
+        auto *cancelBtn = new QPushButton("Отмена", &dlg);
+        btnRow->addStretch();
+        btnRow->addWidget(cancelBtn);
+        btnRow->addWidget(saveBtn);
+        lay->addWidget(lbl);
+        lay->addWidget(edit, 1);
+        lay->addLayout(btnRow);
+        QObject::connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+        QObject::connect(saveBtn, &QPushButton::clicked, &dlg, [&dlg, edit] {
+            QSettings("AtomVPN", "ThroneClient").setValue("bypassApps", edit->toPlainText().trimmed());
+            dlg.accept();
+        });
+        dlg.exec();
+    });
+
     // Main Power Button & Animated Atom Orb
-    auto togglePower = [mw, selectedProfileId, switchPage] {
+    auto togglePower = [window, mw, session, selectedProfileId, switchPage, syncFromServer] {
         if (!mw) return;
         if (mw->runningSnapshot()) {
             mw->profile_stop();
@@ -1120,7 +1168,12 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             if (!ids.isEmpty()) id = ids.first();
         }
         if (id < 0) {
-            switchPage(5);
+            if (session->token.isEmpty()) {
+                switchPage(5);
+            } else {
+                syncFromServer(true);
+                switchPage(1);
+            }
             return;
         }
         *selectedProfileId = id;
