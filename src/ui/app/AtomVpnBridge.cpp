@@ -102,7 +102,8 @@ void ApplySoftBentoTheme(QMainWindow *window) {
     window->setWindowTitle("AtomVPN");
     // Note: Do NOT set font-family on QMainWindow in QSS to avoid Qt FontChange repolish recursion.
     window->setStyleSheet(R"(
-        QMainWindow, QDialog { background-color: #EEF2F7; color: #0F172A; }
+        QMainWindow, QDialog, QMessageBox { background-color: #EEF2F7; color: #0F172A; }
+        QLabel, QCheckBox, QMessageBox QLabel { color: #0F172A; }
         QWidget#atomShell, QWidget#atomContent { background-color: #EEF2F7; }
         QFrame#atomSidebar {
             background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 22px;
