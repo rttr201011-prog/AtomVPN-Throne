@@ -115,7 +115,8 @@ void ApplySoftBentoTheme(QMainWindow *window) {
 static void upsertAtomSubscriptionGroup(const QString &subUrl) {
     if (subUrl.isEmpty()) return;
     int targetGroupId = -1;
-    for (const auto &g : Configs::dataManager->groupsRepo->GetAllGroups()) {
+    for (const int id : Configs::dataManager->groupsRepo->GetAllGroupIds()) {
+        auto g = Configs::dataManager->groupsRepo->GetGroup(id);
         if (g && (g->name == "AtomVPN" || g->url == subUrl)) {
             targetGroupId = g->id;
             if (g->url != subUrl) {
@@ -136,7 +137,7 @@ static void upsertAtomSubscriptionGroup(const QString &subUrl) {
         }
     }
     if (targetGroupId >= 0) {
-        Subscription::updater()->RefreshGroup(targetGroupId, nullptr, Subscription::GroupUpdater::Surface::Silent);
+        Subscription::updater()->RefreshGroup(targetGroupId, nullptr, Subscription::GroupUpdater::Surface::Log);
     }
 }
 
