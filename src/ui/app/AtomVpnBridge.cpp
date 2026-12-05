@@ -35,7 +35,7 @@
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
-#include "include/engine/ConnectionManager.h"
+#include "include/engine/connection/ConnectionManager.h"
 #include "include/engine/EngineEvents.h"
 #include "include/engine/services/GroupService.h"
 #include "include/ui/mainwindow.h"
