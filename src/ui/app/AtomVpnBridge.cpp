@@ -122,7 +122,7 @@ void ApplySoftBentoTheme(QMainWindow *window) {
         }
         QPushButton#atomNavBtn {
             background-color: transparent; color: #475569; border: none;
-            border-radius: 12px; padding: 11px 14px; text-align: left; font-size: 14px; font-weight: 600;
+            border-radius: 12px; padding: 8px 14px; text-align: center; font-size: 13px; font-weight: 600;
         }
         QPushButton#atomNavBtn:hover { background-color: #F1F5F9; color: #0F172A; }
         QPushButton#atomNavBtn[active="true"] {
@@ -316,28 +316,30 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     returnBar->addWidget(backToAtomBtn);
     window->addToolBar(Qt::TopToolBarArea, returnBar);
 
-    // Outer shell layout: Left Sidebar + Right Pages
-    auto *shellLay = new QHBoxLayout(atomShell);
-    shellLay->setContentsMargins(18, 18, 18, 18);
-    shellLay->setSpacing(18);
+    // Outer shell layout: Top Pages + Bottom Horizontal Dock
+    auto *shellLay = new QVBoxLayout(atomShell);
+    shellLay->setContentsMargins(20, 16, 20, 16);
+    shellLay->setSpacing(14);
 
-    // === LEFT SIDEBAR ===
+    // === CONTENT STACK ===
+    auto *pages = new QStackedWidget(atomShell);
+    pages->setObjectName("atomContent");
+    shellLay->addWidget(pages, 1);
+
+    // === BOTTOM HORIZONTAL DOCK ===
     auto *sidebar = new QFrame(atomShell);
     sidebar->setObjectName("atomSidebar");
-    sidebar->setFixedWidth(235);
-    auto *sideLay = new QVBoxLayout(sidebar);
-    sideLay->setContentsMargins(14, 18, 14, 16);
-    sideLay->setSpacing(8);
+    sidebar->setFixedHeight(66);
+    auto *sideLay = new QHBoxLayout(sidebar);
+    sideLay->setContentsMargins(16, 8, 16, 8);
+    sideLay->setSpacing(6);
 
-    auto *brandRow = new QHBoxLayout();
     auto *brandLbl = new QLabel("AtomVPN", sidebar);
-    brandLbl->setStyleSheet("font-size: 20px; font-weight: 800; color: #1E40AF; letter-spacing: -0.5px;");
+    brandLbl->setStyleSheet("font-size: 18px; font-weight: 800; color: #1E40AF; letter-spacing: -0.5px;");
     auto *sideDot = new QLabel("●", sidebar);
-    sideDot->setStyleSheet("color: #94A3B8; font-size: 13px;");
-    brandRow->addWidget(brandLbl);
-    brandRow->addStretch();
-    brandRow->addWidget(sideDot);
-    sideLay->addLayout(brandRow);
+    sideDot->setStyleSheet("color: #94A3B8; font-size: 12px;");
+    sideLay->addWidget(brandLbl);
+    sideLay->addWidget(sideDot);
     sideLay->addSpacing(10);
 
     auto makeNavBtn = [sidebar](const QString &text) {
@@ -366,11 +368,6 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     sideLay->addWidget(navProfile);
 
     shellLay->addWidget(sidebar);
-
-    // === RIGHT CONTENT STACK ===
-    auto *pages = new QStackedWidget(atomShell);
-    pages->setObjectName("atomContent");
-    shellLay->addWidget(pages, 1);
 
     // --- PAGE 0: ГЛАВНАЯ ---
     auto *pageHome = new QWidget(pages);
