@@ -92,7 +92,7 @@ void ApplySoftBentoTheme(QMainWindow *window) {
     if (!window) return;
     window->setWindowTitle("AtomVPN");
     window->setStyleSheet(R"(
-        QMainWindow, QDialog { background-color: #EEF2F7; color: #0F172A; font-family: 'Segoe UI'; }
+        QMainWindow, QDialog { background-color: #EEF2F7; color: #0F172A; }
         QWidget#centralwidget { background-color: #EEF2F7; }
         QMenuBar, QToolBar { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 6px; margin: 6px; }
         QToolButton, QPushButton {

@@ -52,7 +52,9 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 void MainWindow::changeEvent(QEvent *event) {
     const QEvent::Type type = event->type();
 
-    if (type == QEvent::FontChange) {
+    static bool inFontChange = false;
+    if (type == QEvent::FontChange && !inFontChange) {
+        inFontChange = true;
         // QStyleSheetStyle caches font metrics and ignores FontChange; toggling the stylesheet repolishes.
         auto refreshStylesheetCache = [](QWidget *w) {
             const QString ss = w->styleSheet();
@@ -85,6 +87,7 @@ void MainWindow::changeEvent(QEvent *event) {
         forceFontReapply(ui->profilesTableView);
 
         applyTopBarMetrics();
+        inFontChange = false;
     }
     if (type == QEvent::FontChange ||
         type == QEvent::PaletteChange ||
