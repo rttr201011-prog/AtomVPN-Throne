@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QShortcut>
 #include <QSslConfiguration>
 #include <QStackedWidget>
 #include <QStyle>
@@ -953,6 +954,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     };
     QObject::connect(supSend, &QPushButton::clicked, window, sendAi);
     QObject::connect(supInput, &QLineEdit::returnPressed, window, sendAi);
+    new QShortcut(QKeySequence(Qt::Key_Return), supInput, sendAi, Qt::WidgetShortcut);
+    new QShortcut(QKeySequence(Qt::Key_Enter), supInput, sendAi, Qt::WidgetShortcut);
 
     // Auth handlers
     auto submitAuth = [nam, session, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage](const QString &endpoint) {
