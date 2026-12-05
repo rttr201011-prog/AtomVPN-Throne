@@ -1,5 +1,6 @@
 #include "include/ui/app/AtomVpnBridge.hpp"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDate>
@@ -31,6 +32,7 @@
 #include <QSslConfiguration>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QStyleFactory>
 #include <QSysInfo>
 #include <QTextBrowser>
 #include <QTimer>
@@ -108,6 +110,9 @@ void ClearSession() {
 
 void ApplySoftBentoTheme(QMainWindow *window) {
     if (!window) return;
+    if (auto *fusion = QStyleFactory::create("Fusion")) {
+        QApplication::setStyle(fusion);
+    }
     window->setWindowTitle("AtomVPN");
     // Note: Do NOT set font-family on QMainWindow in QSS to avoid Qt FontChange repolish recursion.
     window->setStyleSheet(R"(
