@@ -14,9 +14,11 @@
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -30,6 +32,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QtMath>
 #include <functional>
 
 #include "include/configs/sub/GroupUpdater.hpp"
@@ -196,6 +199,88 @@ static void repolishWidget(QWidget *w) {
     w->update();
 }
 
+class AtomOrbWidget : public QWidget {
+public:
+    explicit AtomOrbWidget(QWidget *parent = nullptr) : QWidget(parent) {
+        setFixedSize(220, 220);
+        setCursor(Qt::PointingHandCursor);
+        auto *anim = new QTimer(this);
+        connect(anim, &QTimer::timeout, this, [this] {
+            m_phase += m_connected ? 0.065 : 0.025;
+            if (m_phase > 628.3185) m_phase = 0.0;
+            update();
+        });
+        anim->start(33);
+    }
+
+    void setConnected(bool c) {
+        if (m_connected != c) {
+            m_connected = c;
+            update();
+        }
+    }
+    bool isConnected() const { return m_connected; }
+    std::function<void()> onClicked;
+
+protected:
+    void enterEvent(QEnterEvent *) override { m_hover = true; update(); }
+    void leaveEvent(QEvent *) override { m_hover = false; update(); }
+    void mousePressEvent(QMouseEvent *ev) override {
+        if (ev->button() == Qt::LeftButton && onClicked) onClicked();
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const QPointF center(width() / 2.0, height() / 2.0);
+        const QColor accent = m_connected ? QColor("#16A34A") : QColor("#1E40AF");
+        const QColor glow = m_connected ? QColor(22, 163, 74, m_hover ? 52 : 34)
+                                        : QColor(30, 64, 175, m_hover ? 48 : 28);
+
+        // Soft pulsing outer halo
+        const double pulse = 1.0 + 0.04 * qSin(m_phase * 2.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(glow);
+        p.drawEllipse(center, 94.0 * pulse, 94.0 * pulse);
+
+        // Clean white Bento orb card
+        p.setBrush(QColor("#FFFFFF"));
+        p.setPen(QPen(m_connected ? QColor("#86EFAC") : QColor("#DBEAFE"), 3.0));
+        p.drawEllipse(center, 78.0, 78.0);
+
+        // 3 rotating elliptical atom orbits
+        for (int i = 0; i < 3; ++i) {
+            p.save();
+            p.translate(center);
+            p.rotate(i * 60.0 + (m_connected ? m_phase * 14.0 : m_phase * 5.0));
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(accent, 2.4));
+            p.drawEllipse(QPointF(0, 0), 54.0, 21.0);
+
+            // Orbiting electron
+            const double ang = m_phase * (1.8 + i * 0.35) + i * 2.094;
+            const QPointF electron(54.0 * qCos(ang), 21.0 * qSin(ang));
+            p.setPen(Qt::NoPen);
+            p.setBrush(m_connected ? QColor("#22C55E") : QColor("#3B82F6"));
+            p.drawEllipse(electron, 4.8, 4.8);
+            p.restore();
+        }
+
+        // Nucleus
+        p.setPen(Qt::NoPen);
+        p.setBrush(accent);
+        p.drawEllipse(center, 11.0, 11.0);
+        p.setBrush(QColor("#FFFFFF"));
+        p.drawEllipse(center + QPointF(-3.0, -3.0), 3.0, 3.0);
+    }
+
+private:
+    bool m_connected = false;
+    bool m_hover = false;
+    double m_phase = 0.0;
+};
+
 void SetupAtomVpnIntegration(QMainWindow *window,
                              QToolButton *btnTesting,
                              QToolButton *btnRouting,
@@ -245,10 +330,10 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     sideLay->setSpacing(8);
 
     auto *brandRow = new QHBoxLayout();
-    auto *brandLbl = new QLabel("⚛  AtomVPN", sidebar);
-    brandLbl->setStyleSheet("font-size: 19px; font-weight: 800; color: #0F172A;");
+    auto *brandLbl = new QLabel("AtomVPN", sidebar);
+    brandLbl->setStyleSheet("font-size: 20px; font-weight: 800; color: #1E40AF; letter-spacing: -0.5px;");
     auto *sideDot = new QLabel("●", sidebar);
-    sideDot->setStyleSheet("color: #94A3B8; font-size: 14px;");
+    sideDot->setStyleSheet("color: #94A3B8; font-size: 13px;");
     brandRow->addWidget(brandLbl);
     brandRow->addStretch();
     brandRow->addWidget(sideDot);
@@ -262,11 +347,11 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         return b;
     };
 
-    auto *navHome = makeNavBtn("🏠  Главная");
-    auto *navServers = makeNavBtn("🌐  Серверы");
-    auto *navSupport = makeNavBtn("💬  Поддержка");
-    auto *navHelp = makeNavBtn("❓  Помощь");
-    auto *navSettings = makeNavBtn("⚙  Настройки");
+    auto *navHome = makeNavBtn("Главная");
+    auto *navServers = makeNavBtn("Серверы");
+    auto *navSupport = makeNavBtn("Поддержка ИИ");
+    auto *navHelp = makeNavBtn("Помощь");
+    auto *navSettings = makeNavBtn("Настройки");
     sideLay->addWidget(navHome);
     sideLay->addWidget(navServers);
     sideLay->addWidget(navSupport);
@@ -275,8 +360,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
     sideLay->addStretch();
 
-    auto *navThrone = makeNavBtn("🛠  Режим Throne");
-    auto *navProfile = makeNavBtn("👤  Профиль");
+    auto *navThrone = makeNavBtn("Режим Throne");
+    auto *navProfile = makeNavBtn("Профиль");
     sideLay->addWidget(navThrone);
     sideLay->addWidget(navProfile);
 
@@ -303,9 +388,11 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     homeLay->addWidget(statusTitle);
     homeLay->addWidget(statusSub);
 
-    auto *powerBtn = new QPushButton("⚛", pageHome);
-    powerBtn->setObjectName("atomPowerBtn");
-    powerBtn->setFixedSize(180, 180);
+    auto *powerOrb = new AtomOrbWidget(pageHome);
+    homeLay->addWidget(powerOrb, 0, Qt::AlignCenter);
+    auto *powerBtn = new QPushButton("Подключить VPN", pageHome);
+    powerBtn->setObjectName("atomPrimaryBtn");
+    powerBtn->setMinimumWidth(210);
     powerBtn->setCursor(Qt::PointingHandCursor);
     homeLay->addWidget(powerBtn, 0, Qt::AlignCenter);
     homeLay->addStretch(1);
@@ -390,9 +477,9 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto *srvSearch = new QLineEdit(pageServers);
     srvSearch->setPlaceholderText("Поиск страны или сервера...");
     srvSearch->setMaximumWidth(280);
-    auto *autoPickBtn = new QPushButton("⚡ Автовыбор", pageServers);
+    auto *autoPickBtn = new QPushButton("Автовыбор", pageServers);
     autoPickBtn->setObjectName("atomPrimaryBtn");
-    auto *refreshSrvBtn = new QPushButton("↻ Обновить", pageServers);
+    auto *refreshSrvBtn = new QPushButton("Обновить", pageServers);
     srvsTop->addWidget(srvsH1);
     srvsTop->addStretch();
     srvsTop->addWidget(srvSearch);
@@ -659,12 +746,12 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             accEmailLbl->setText(session->email.isEmpty() ? session->login : session->email);
             accTariffBadge->setText("Тариф: " + session->tariff);
             accExpLbl->setText("Активен до: " + (session->expiresAt.isEmpty() ? "—" : session->expiresAt));
-            navProfile->setText("👤  " + (session->login.isEmpty() ? session->email : session->login));
+            navProfile->setText(session->login.isEmpty() ? session->email : session->login);
             trVal->setText(QString("%1 из %2 ГБ").arg(session->usedGb, 0, 'f', 1).arg(session->totalGb, 0, 'f', 1));
             const int pct = session->totalGb > 0 ? qBound(0, int((session->usedGb / session->totalGb) * 100.0), 100) : 0;
             trBar->setValue(pct);
         } else {
-            navProfile->setText("👤  Войти в аккаунт");
+            navProfile->setText("Войти в аккаунт");
             trVal->setText("0.0 из 5.0 ГБ");
             trBar->setValue(0);
         }
@@ -804,8 +891,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         }
     });
 
-    // Main Power Button
-    QObject::connect(powerBtn, &QPushButton::clicked, window, [mw, selectedProfileId, switchPage] {
+    // Main Power Button & Animated Atom Orb
+    auto togglePower = [mw, selectedProfileId, switchPage] {
         if (!mw) return;
         if (mw->runningSnapshot()) {
             mw->profile_stop();
@@ -822,7 +909,9 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         }
         *selectedProfileId = id;
         mw->profile_start(id);
-    });
+    };
+    powerOrb->onClicked = togglePower;
+    QObject::connect(powerBtn, &QPushButton::clicked, window, togglePower);
 
     // Settings toggles -> Throne engine
     QObject::connect(chkSysProxy, &QCheckBox::toggled, window, [mw](bool on) {
@@ -925,13 +1014,10 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
     // Live 1s connection & timer poll
     auto *liveTimer = new QTimer(window);
-    QObject::connect(liveTimer, &QTimer::timeout, window, [mw, powerBtn, statusTitle, statusSub, sideDot, tmVal, connectedSinceMs, srvNameLbl] {
+    QObject::connect(liveTimer, &QTimer::timeout, window, [mw, powerOrb, powerBtn, statusTitle, statusSub, sideDot, tmVal, connectedSinceMs, srvNameLbl] {
         const auto runProf = mw ? mw->runningSnapshot() : nullptr;
         const bool isConn = (runProf != nullptr);
-        if (powerBtn->property("connected").toBool() != isConn) {
-            powerBtn->setProperty("connected", isConn);
-            repolishWidget(powerBtn);
-        }
+        powerOrb->setConnected(isConn);
         if (isConn) {
             if (*connectedSinceMs == 0) *connectedSinceMs = QDateTime::currentMSecsSinceEpoch();
             const qint64 secs = qMax<qint64>(0, (QDateTime::currentMSecsSinceEpoch() - *connectedSinceMs) / 1000);
@@ -941,14 +1027,18 @@ void SetupAtomVpnIntegration(QMainWindow *window,
                 .arg(secs % 60, 2, 10, QChar('0'));
             statusTitle->setText("ПОДКЛЮЧЁН");
             statusSub->setText("Работаю • " + runProf->name);
-            sideDot->setStyleSheet("color: #16A34A; font-size: 14px;");
+            powerBtn->setText("Отключить VPN");
+            powerBtn->setStyleSheet("background-color: #16A34A; color: #FFFFFF; border: none; border-radius: 14px; font-weight: 700;");
+            sideDot->setStyleSheet("color: #16A34A; font-size: 13px;");
             tmVal->setText(hhmmss);
             srvNameLbl->setText(runProf->name);
         } else {
             *connectedSinceMs = 0;
             statusTitle->setText("ОТКЛЮЧЁН");
-            statusSub->setText("Нажмите на кнопку ниже для подключения");
-            sideDot->setStyleSheet("color: #94A3B8; font-size: 14px;");
+            statusSub->setText("Нажмите на атом или кнопку ниже для подключения");
+            powerBtn->setText("Подключить VPN");
+            powerBtn->setStyleSheet("");
+            sideDot->setStyleSheet("color: #94A3B8; font-size: 13px;");
             tmVal->setText("00:00:00");
         }
     });
