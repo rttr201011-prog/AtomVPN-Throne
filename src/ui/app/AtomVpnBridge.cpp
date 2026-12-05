@@ -2,34 +2,43 @@
 
 #include <QCheckBox>
 #include <QDate>
+#include <QDateTime>
 #include <QDesktopServices>
-#include <QDialog>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSslConfiguration>
+#include <QStackedWidget>
 #include <QStyle>
-#include <QTextEdit>
+#include <QTextBrowser>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <functional>
 
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/database/GroupsRepo.h"
+#include "include/database/ProfilesRepo.h"
+#include "include/engine/ConnectionManager.h"
 #include "include/engine/EngineEvents.h"
 #include "include/engine/services/GroupService.h"
+#include "include/ui/mainwindow.h"
 
 namespace AtomVpn {
 
@@ -91,37 +100,78 @@ void ClearSession() {
 void ApplySoftBentoTheme(QMainWindow *window) {
     if (!window) return;
     window->setWindowTitle("AtomVPN");
+    // Note: Do NOT set font-family on QMainWindow in QSS to avoid Qt FontChange repolish recursion.
     window->setStyleSheet(R"(
         QMainWindow, QDialog { background-color: #EEF2F7; color: #0F172A; }
-        QWidget#centralwidget { background-color: #EEF2F7; }
-        QMenuBar, QToolBar { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 6px; margin: 6px; }
-        QToolButton, QPushButton {
-            background-color: #FFFFFF; color: #0F172A; border: 1px solid #E2E8F0;
-            border-radius: 12px; padding: 7px 14px; font-weight: 600;
+        QWidget#atomShell, QWidget#atomContent { background-color: #EEF2F7; }
+        QFrame#atomSidebar {
+            background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 22px;
         }
-        QToolButton:hover, QPushButton:hover { background-color: #E0E7FF; color: #1E40AF; }
-        QPushButton#atomPrimaryBtn { background-color: #1E40AF; color: #FFFFFF; border: none; font-weight: 700; }
+        QFrame#atomCard {
+            background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 20px;
+        }
+        QFrame#atomServerCard {
+            background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px;
+        }
+        QFrame#atomServerCard[active="true"] {
+            background-color: #EFF6FF; border: 2px solid #1E40AF;
+        }
+        QPushButton#atomNavBtn {
+            background-color: transparent; color: #475569; border: none;
+            border-radius: 12px; padding: 11px 14px; text-align: left; font-size: 14px; font-weight: 600;
+        }
+        QPushButton#atomNavBtn:hover { background-color: #F1F5F9; color: #0F172A; }
+        QPushButton#atomNavBtn[active="true"] {
+            background-color: #E0E7FF; color: #1E40AF; font-weight: 700;
+        }
+        QPushButton {
+            background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1;
+            border-radius: 12px; padding: 9px 16px; font-weight: 600;
+        }
+        QPushButton:hover { background-color: #E0E7FF; color: #1E40AF; border-color: #93C5FD; }
+        QPushButton#atomPrimaryBtn {
+            background-color: #1E40AF; color: #FFFFFF; border: none; font-weight: 700; border-radius: 14px;
+        }
         QPushButton#atomPrimaryBtn:hover { background-color: #1D4ED8; }
-        QTabWidget::pane { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; padding: 8px; }
-        QTabBar::tab { background: transparent; color: #475569; padding: 8px 16px; border-radius: 10px; font-weight: 600; }
-        QTabBar::tab:selected { background: #1E40AF; color: #FFFFFF; }
-        QTableView, QTreeView, QTextBrowser, QTextEdit, QLineEdit {
-            background-color: #FFFFFF; color: #0F172A; border: 1px solid #E2E8F0; border-radius: 12px; padding: 6px;
+        QPushButton#atomPowerBtn {
+            background-color: #1E40AF; color: #FFFFFF; border: 6px solid #DBEAFE;
+            border-radius: 90px; font-size: 44px; font-weight: 700;
         }
-        QHeaderView::section { background-color: #F8FAFC; color: #475569; border: none; padding: 6px; font-weight: 700; }
+        QPushButton#atomPowerBtn:hover { background-color: #1D4ED8; border-color: #BFDBFE; }
+        QPushButton#atomPowerBtn[connected="true"] {
+            background-color: #16A34A; border: 6px solid #DCFCE7;
+        }
+        QPushButton#atomPowerBtn[connected="true"]:hover {
+            background-color: #15803D; border-color: #BBF7D0;
+        }
+        QLineEdit, QTextBrowser, QTextEdit {
+            background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1;
+            border-radius: 12px; padding: 9px 12px;
+        }
+        QProgressBar {
+            background-color: #E2E8F0; border: none; border-radius: 5px; height: 10px; text-align: center;
+        }
+        QProgressBar::chunk { background-color: #1E40AF; border-radius: 5px; }
+        QScrollArea { border: none; background: transparent; }
+        QLabel#atomH1 { font-size: 26px; font-weight: 800; color: #0F172A; }
+        QLabel#atomMuted { color: #64748B; font-size: 13px; }
+        QLabel#atomBadge {
+            background-color: #E0E7FF; color: #1E40AF; border-radius: 10px;
+            padding: 3px 10px; font-size: 12px; font-weight: 700;
+        }
     )");
 }
 
 static void upsertAtomSubscriptionGroup(const QString &subUrl) {
-    if (subUrl.isEmpty()) return;
+    if (subUrl.isEmpty() || !Configs::dataManager || !Configs::dataManager->groupsRepo) return;
     int targetGroupId = -1;
     for (const int id : Configs::dataManager->groupsRepo->GetAllGroupIds()) {
         auto g = Configs::dataManager->groupsRepo->GetGroup(id);
         if (g && (g->name == "AtomVPN" || g->url == subUrl)) {
-            targetGroupId = g->id;
+            targetGroupId = id;
             if (g->url != subUrl) {
                 g->url = subUrl;
-                Engine::GroupService::Save(g);
+                Configs::dataManager->groupsRepo->Save(g);
             }
             break;
         }
@@ -130,312 +180,565 @@ static void upsertAtomSubscriptionGroup(const QString &subUrl) {
         auto g = Configs::GroupsRepo::NewGroup();
         g->name = "AtomVPN";
         g->url = subUrl;
-        g->skip_auto_update = false;
-        if (!Engine::GroupService::Add(g)) {
-            targetGroupId = g->id;
-            Engine::EngineEvents::SubscriptionNewGroup(g->id);
-        }
+        Configs::dataManager->groupsRepo->AddGroup(g);
+        targetGroupId = g->id;
     }
     if (targetGroupId >= 0) {
-        Subscription::updater()->RefreshGroup(targetGroupId, nullptr, Subscription::GroupUpdater::Surface::Log);
+        Subscription::groupUpdater->AsyncUpdate(subUrl, Subscription::GroupUpdater::Surface::Log, targetGroupId);
     }
 }
 
-class AtomAuthDialog : public QDialog {
-public:
-    explicit AtomAuthDialog(QNetworkAccessManager *nam, QWidget *parent = nullptr)
-        : QDialog(parent), m_nam(nam) {
-        setWindowTitle("AtomVPN — Вход в аккаунт");
-        setFixedSize(430, 440);
-        setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-
-        auto *lay = new QVBoxLayout(this);
-        lay->setContentsMargins(22, 22, 22, 22);
-        lay->setSpacing(12);
-
-        auto *title = new QLabel("AtomVPN");
-        title->setStyleSheet("font-size: 24px; font-weight: 800; color: #1E40AF;");
-        title->setAlignment(Qt::AlignCenter);
-        lay->addWidget(title);
-
-        auto *sub = new QLabel("Войдите или создайте аккаунт для синхронизации подписки с сайтом и ТГ-ботом");
-        sub->setWordWrap(true);
-        sub->setAlignment(Qt::AlignCenter);
-        sub->setStyleSheet("color: #475569; font-size: 12px;");
-        lay->addWidget(sub);
-
-        auto *card = new QFrame(this);
-        card->setStyleSheet("QFrame { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; }");
-        auto *cl = new QVBoxLayout(card);
-        cl->setContentsMargins(16, 16, 16, 16);
-        cl->setSpacing(10);
-
-        auto *modeRow = new QHBoxLayout();
-        m_btnLoginTab = new QPushButton("Вход", card);
-        m_btnRegTab = new QPushButton("Регистрация", card);
-        modeRow->addWidget(m_btnLoginTab);
-        modeRow->addWidget(m_btnRegTab);
-        cl->addLayout(modeRow);
-
-        m_loginEdit = new QLineEdit(card);
-        m_loginEdit->setPlaceholderText("Логин (для регистрации)");
-        m_loginEdit->setVisible(false);
-        cl->addWidget(m_loginEdit);
-
-        m_emailEdit = new QLineEdit(card);
-        m_emailEdit->setPlaceholderText("Email или логин");
-        cl->addWidget(m_emailEdit);
-
-        m_passEdit = new QLineEdit(card);
-        m_passEdit->setEchoMode(QLineEdit::Password);
-        m_passEdit->setPlaceholderText("Пароль");
-        cl->addWidget(m_passEdit);
-
-        m_remChk = new QCheckBox("Запомнить вход", card);
-        m_remChk->setChecked(true);
-        cl->addWidget(m_remChk);
-
-        m_errLbl = new QLabel(card);
-        m_errLbl->setStyleSheet("color: #DC2626; font-size: 12px; border: none;");
-        m_errLbl->setWordWrap(true);
-        m_errLbl->setVisible(false);
-        cl->addWidget(m_errLbl);
-
-        m_submitBtn = new QPushButton("Войти", card);
-        m_submitBtn->setObjectName("atomPrimaryBtn");
-        cl->addWidget(m_submitBtn);
-
-        m_googleBtn = new QPushButton("G   Войти через Google", card);
-        cl->addWidget(m_googleBtn);
-
-        lay->addWidget(card);
-
-        connect(m_btnLoginTab, &QPushButton::clicked, this, [this] { setMode(false); });
-        connect(m_btnRegTab, &QPushButton::clicked, this, [this] { setMode(true); });
-        connect(m_submitBtn, &QPushButton::clicked, this, [this] { submitCredentials(); });
-        connect(m_googleBtn, &QPushButton::clicked, this, [this] { submitGoogle(); });
-        setMode(false);
-    }
-
-    UserSession resultSession() const { return m_session; }
-
-private:
-    void setMode(bool reg) {
-        m_isReg = reg;
-        m_loginEdit->setVisible(reg);
-        m_submitBtn->setText(reg ? "Создать аккаунт" : "Войти");
-        m_btnLoginTab->setObjectName(reg ? "" : "atomPrimaryBtn");
-        m_btnRegTab->setObjectName(reg ? "atomPrimaryBtn" : "");
-        m_btnLoginTab->style()->polish(m_btnLoginTab);
-        m_btnRegTab->style()->polish(m_btnRegTab);
-    }
-
-    void handleAuthReply(QNetworkReply *reply) {
-        const QByteArray raw = reply->readAll();
-        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        reply->deleteLater();
-        const auto doc = QJsonDocument::fromJson(raw);
-        const auto obj = doc.object();
-        if (code != 200 || !obj.value("ok").toBool()) {
-            m_errLbl->setText(obj.value("error").toString("Ошибка авторизации."));
-            m_errLbl->setVisible(true);
-            return;
-        }
-        const auto u = obj.value("user").toObject();
-        m_session.token = obj.value("token").toString();
-        m_session.login = u.value("login").toString();
-        m_session.email = u.value("email").toString();
-        m_session.tariff = u.value("tariff").toString("Старт");
-        m_session.expiresAt = u.value("expires_at").toString();
-        m_session.subUrl = u.value("sub_url").toString();
-        m_session.usedGb = u.value("traffic_used_gb").toDouble();
-        m_session.totalGb = u.value("traffic_total_gb").toDouble(5.0);
-        m_session.remember = m_remChk->isChecked();
-        SaveSession(m_session);
-        accept();
-    }
-
-    void submitCredentials() {
-        m_errLbl->setVisible(false);
-        QJsonObject body;
-        QString path;
-        if (m_isReg) {
-            path = "/api/auth/register";
-            body["login"] = m_loginEdit->text().trimmed();
-            body["email"] = m_emailEdit->text().trimmed();
-            body["password"] = m_passEdit->text();
-        } else {
-            path = "/api/auth/login";
-            body["identifier"] = m_emailEdit->text().trimmed();
-            body["password"] = m_passEdit->text();
-        }
-        auto *reply = m_nam->post(makeApiRequest(path), QJsonDocument(body).toJson(QJsonDocument::Compact));
-        connect(reply, &QNetworkReply::finished, this, [this, reply] { handleAuthReply(reply); });
-    }
-
-    void submitGoogle() {
-        m_errLbl->setVisible(false);
-        QString em = m_emailEdit->text().trimmed();
-        if (em.isEmpty()) em = "google-user@gmail.com";
-        QJsonObject body;
-        body["email"] = em;
-        body["name"] = em.section('@', 0, 0);
-        auto *reply = m_nam->post(makeApiRequest("/api/auth/google"), QJsonDocument(body).toJson(QJsonDocument::Compact));
-        connect(reply, &QNetworkReply::finished, this, [this, reply] { handleAuthReply(reply); });
-    }
-
-    QNetworkAccessManager *m_nam;
-    bool m_isReg = false;
-    UserSession m_session;
-    QPushButton *m_btnLoginTab = nullptr;
-    QPushButton *m_btnRegTab = nullptr;
-    QPushButton *m_submitBtn = nullptr;
-    QPushButton *m_googleBtn = nullptr;
-    QLineEdit *m_loginEdit = nullptr;
-    QLineEdit *m_emailEdit = nullptr;
-    QLineEdit *m_passEdit = nullptr;
-    QCheckBox *m_remChk = nullptr;
-    QLabel *m_errLbl = nullptr;
-};
-
-class AtomSupportDialog : public QDialog {
-public:
-    explicit AtomSupportDialog(QNetworkAccessManager *nam, QWidget *parent = nullptr)
-        : QDialog(parent), m_nam(nam) {
-        setWindowTitle("Поддержка AtomVPN (ИИ)");
-        resize(760, 560);
-        setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-
-        auto *split = new QHBoxLayout(this);
-        split->setContentsMargins(16, 16, 16, 16);
-        split->setSpacing(14);
-
-        auto *leftCard = new QFrame(this);
-        leftCard->setFixedWidth(230);
-        leftCard->setStyleSheet("QFrame { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; }");
-        auto *ll = new QVBoxLayout(leftCard);
-        ll->setContentsMargins(14, 14, 14, 14);
-        ll->setSpacing(8);
-        auto *lt = new QLabel("Быстрые вопросы", leftCard);
-        lt->setStyleSheet("border:none; font-weight:800; font-size:15px;");
-        ll->addWidget(lt);
-
-        for (const QString &q : {
-                 QString("Какие есть тарифы и скидки?"),
-                 QString("Как подключить подписку?"),
-                 QString("Не подключается VPN, что делать?"),
-                 QString("Как включить обход российских сайтов?"),
-             }) {
-            auto *qb = new QPushButton(q, leftCard);
-            qb->setStyleSheet("text-align: left; font-size: 12px; background: #EFF6FF; color: #1E40AF; border: none;");
-            connect(qb, &QPushButton::clicked, this, [this, q] { sendQuestion(q); });
-            ll->addWidget(qb);
-        }
-        ll->addStretch(1);
-        auto *siteBtn = new QPushButton("Открыть сайт AtomVPN ↗", leftCard);
-        connect(siteBtn, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl(QString::fromLatin1(kSiteBase) + "/#/help")); });
-        ll->addWidget(siteBtn);
-        split->addWidget(leftCard);
-
-        auto *chatCard = new QFrame(this);
-        chatCard->setStyleSheet("QFrame { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; }");
-        auto *cl = new QVBoxLayout(chatCard);
-        cl->setContentsMargins(14, 14, 14, 14);
-        cl->setSpacing(10);
-
-        m_chat = new QTextEdit(chatCard);
-        m_chat->setReadOnly(true);
-        m_chat->append("<b>AtomVPN:</b> Здравствуйте! Помогу с подключением, тарифами и настройкой AtomVPN.<br>");
-        cl->addWidget(m_chat, 1);
-
-        auto *row = new QHBoxLayout();
-        m_inp = new QLineEdit(chatCard);
-        m_inp->setPlaceholderText("Задайте вопрос про AtomVPN...");
-        connect(m_inp, &QLineEdit::returnPressed, this, [this] {
-            const QString t = m_inp->text().trimmed();
-            m_inp->clear();
-            sendQuestion(t);
-        });
-        row->addWidget(m_inp, 1);
-
-        auto *sendBtn = new QPushButton("Отправить", chatCard);
-        sendBtn->setObjectName("atomPrimaryBtn");
-        connect(sendBtn, &QPushButton::clicked, this, [this] {
-            const QString t = m_inp->text().trimmed();
-            m_inp->clear();
-            sendQuestion(t);
-        });
-        row->addWidget(sendBtn);
-        cl->addLayout(row);
-        split->addWidget(chatCard, 1);
-    }
-
-private:
-    void sendQuestion(const QString &q) {
-        if (q.isEmpty()) return;
-        m_chat->append("<b>Вы:</b> " + q.toHtmlEscaped() + "<br>");
-        QJsonObject body;
-        body["message"] = q;
-        auto *reply = m_nam->post(makeApiRequest("/api/ai"), QJsonDocument(body).toJson(QJsonDocument::Compact));
-        connect(reply, &QNetworkReply::finished, this, [this, reply] {
-            const auto doc = QJsonDocument::fromJson(reply->readAll());
-            reply->deleteLater();
-            const QString ans = doc.object().value("reply").toString("Не удалось получить ответ от поддержки.");
-            m_chat->append("<b>AtomVPN:</b> " + ans.toHtmlEscaped() + "<br>");
-        });
-    }
-
-    QNetworkAccessManager *m_nam;
-    QTextEdit *m_chat = nullptr;
-    QLineEdit *m_inp = nullptr;
-};
+static void repolishWidget(QWidget *w) {
+    if (!w) return;
+    w->style()->unpolish(w);
+    w->style()->polish(w);
+    w->update();
+}
 
 void SetupAtomVpnIntegration(QMainWindow *window,
                              QToolButton *btnTesting,
                              QToolButton *btnRouting,
                              QToolButton *btnTools) {
     if (!window) return;
+    auto *mw = qobject_cast<MainWindow *>(window);
     ApplySoftBentoTheme(window);
+    window->showMaximized();
 
     auto *nam = new QNetworkAccessManager(window);
     auto *session = new UserSession(LoadSession());
+    auto *selectedProfileId = new int(-1);
+    auto *connectedSinceMs = new qint64(0);
 
-    auto applySimpleMode = [btnTesting, btnRouting, btnTools](bool simple) {
-        if (btnTesting) btnTesting->setVisible(!simple);
-        if (btnRouting) btnRouting->setVisible(!simple);
-        if (btnTools) btnTools->setVisible(!simple);
+    // Preserve original Throne UI in rootStack page 1
+    QWidget *throneCentral = window->takeCentralWidget();
+    QList<QToolBar *> throneToolBars = window->findChildren<QToolBar *>(QString(), Qt::FindDirectChildrenOnly);
+
+    auto *rootStack = new QStackedWidget(window);
+    auto *atomShell = new QWidget(rootStack);
+    atomShell->setObjectName("atomShell");
+    rootStack->addWidget(atomShell);
+    if (throneCentral) {
+        rootStack->addWidget(throneCentral);
+    }
+    window->setCentralWidget(rootStack);
+
+    // Floating return bar when user switches to full Throne mode
+    auto *returnBar = new QToolBar("AtomVPN Mode", window);
+    returnBar->setMovable(false);
+    auto *backToAtomBtn = new QPushButton("← Вернуться в интерфейс AtomVPN", returnBar);
+    backToAtomBtn->setObjectName("atomPrimaryBtn");
+    returnBar->addWidget(backToAtomBtn);
+    window->addToolBar(Qt::TopToolBarArea, returnBar);
+
+    // Outer shell layout: Left Sidebar + Right Pages
+    auto *shellLay = new QHBoxLayout(atomShell);
+    shellLay->setContentsMargins(18, 18, 18, 18);
+    shellLay->setSpacing(18);
+
+    // === LEFT SIDEBAR ===
+    auto *sidebar = new QFrame(atomShell);
+    sidebar->setObjectName("atomSidebar");
+    sidebar->setFixedWidth(235);
+    auto *sideLay = new QVBoxLayout(sidebar);
+    sideLay->setContentsMargins(14, 18, 14, 16);
+    sideLay->setSpacing(8);
+
+    auto *brandRow = new QHBoxLayout();
+    auto *brandLbl = new QLabel("⚛  AtomVPN", sidebar);
+    brandLbl->setStyleSheet("font-size: 19px; font-weight: 800; color: #0F172A;");
+    auto *sideDot = new QLabel("●", sidebar);
+    sideDot->setStyleSheet("color: #94A3B8; font-size: 14px;");
+    brandRow->addWidget(brandLbl);
+    brandRow->addStretch();
+    brandRow->addWidget(sideDot);
+    sideLay->addLayout(brandRow);
+    sideLay->addSpacing(10);
+
+    auto makeNavBtn = [sidebar](const QString &text) {
+        auto *b = new QPushButton(text, sidebar);
+        b->setObjectName("atomNavBtn");
+        b->setCursor(Qt::PointingHandCursor);
+        return b;
     };
-    applySimpleMode(!session->advancedMode);
 
-    auto *bar = new QToolBar("AtomVPN", window);
-    bar->setMovable(false);
-    window->addToolBar(Qt::TopToolBarArea, bar);
+    auto *navHome = makeNavBtn("🏠  Главная");
+    auto *navServers = makeNavBtn("🌐  Серверы");
+    auto *navSupport = makeNavBtn("💬  Поддержка");
+    auto *navHelp = makeNavBtn("❓  Помощь");
+    auto *navSettings = makeNavBtn("⚙  Настройки");
+    sideLay->addWidget(navHome);
+    sideLay->addWidget(navServers);
+    sideLay->addWidget(navSupport);
+    sideLay->addWidget(navHelp);
+    sideLay->addWidget(navSettings);
 
-    auto *accBtn = new QPushButton(window);
-    auto updateAccBtn = [accBtn, session] {
-        if (session->token.isEmpty()) {
-            accBtn->setText("👤 Войти в AtomVPN");
-        } else {
-            accBtn->setText(QString("👤 %1 • %2 (%3)").arg(session->email, session->tariff, session->expiresAt));
+    sideLay->addStretch();
+
+    auto *navThrone = makeNavBtn("🛠  Режим Throne");
+    auto *navProfile = makeNavBtn("👤  Профиль");
+    sideLay->addWidget(navThrone);
+    sideLay->addWidget(navProfile);
+
+    shellLay->addWidget(sidebar);
+
+    // === RIGHT CONTENT STACK ===
+    auto *pages = new QStackedWidget(atomShell);
+    pages->setObjectName("atomContent");
+    shellLay->addWidget(pages, 1);
+
+    // --- PAGE 0: ГЛАВНАЯ ---
+    auto *pageHome = new QWidget(pages);
+    auto *homeLay = new QVBoxLayout(pageHome);
+    homeLay->setContentsMargins(24, 16, 24, 16);
+    homeLay->setSpacing(18);
+    homeLay->addStretch(1);
+
+    auto *statusTitle = new QLabel("ОТКЛЮЧЁН", pageHome);
+    statusTitle->setAlignment(Qt::AlignCenter);
+    statusTitle->setStyleSheet("font-size: 28px; font-weight: 800; color: #0F172A; letter-spacing: 1px;");
+    auto *statusSub = new QLabel("Нажмите на кнопку ниже для подключения", pageHome);
+    statusSub->setAlignment(Qt::AlignCenter);
+    statusSub->setObjectName("atomMuted");
+    homeLay->addWidget(statusTitle);
+    homeLay->addWidget(statusSub);
+
+    auto *powerBtn = new QPushButton("⚛", pageHome);
+    powerBtn->setObjectName("atomPowerBtn");
+    powerBtn->setFixedSize(180, 180);
+    powerBtn->setCursor(Qt::PointingHandCursor);
+    homeLay->addWidget(powerBtn, 0, Qt::AlignCenter);
+    homeLay->addStretch(1);
+
+    // Selected server Bento card
+    auto *srvCard = new QFrame(pageHome);
+    srvCard->setObjectName("atomCard");
+    srvCard->setMaximumWidth(620);
+    auto *srvCardLay = new QHBoxLayout(srvCard);
+    srvCardLay->setContentsMargins(20, 16, 20, 16);
+    auto *srvInfoCol = new QVBoxLayout();
+    auto *srvNameLbl = new QLabel("Сервер не выбран", srvCard);
+    srvNameLbl->setStyleSheet("font-size: 16px; font-weight: 700; color: #0F172A;");
+    auto *srvProtoLbl = new QLabel("VLESS • Reality • Синхронизируйте подписку", srvCard);
+    srvProtoLbl->setObjectName("atomMuted");
+    srvInfoCol->addWidget(srvNameLbl);
+    srvInfoCol->addWidget(srvProtoLbl);
+    auto *srvPingLbl = new QLabel("— мс", srvCard);
+    srvPingLbl->setStyleSheet("font-size: 14px; font-weight: 700; color: #16A34A;");
+    auto *srvChangeBtn = new QPushButton("Локации →", srvCard);
+    srvCardLay->addLayout(srvInfoCol, 1);
+    srvCardLay->addWidget(srvPingLbl);
+    srvCardLay->addSpacing(10);
+    srvCardLay->addWidget(srvChangeBtn);
+    homeLay->addWidget(srvCard, 0, Qt::AlignHCenter);
+
+    // Bottom stats Bento card
+    auto *statsCard = new QFrame(pageHome);
+    statsCard->setObjectName("atomCard");
+    statsCard->setMaximumWidth(620);
+    auto *statsLay = new QHBoxLayout(statsCard);
+    statsLay->setContentsMargins(20, 14, 20, 14);
+    statsLay->setSpacing(20);
+
+    auto *trCol = new QVBoxLayout();
+    auto *trHead = new QHBoxLayout();
+    auto *trTitle = new QLabel("Трафик за месяц", statsCard);
+    trTitle->setObjectName("atomMuted");
+    auto *trVal = new QLabel("0.0 из 5.0 ГБ", statsCard);
+    trVal->setStyleSheet("font-weight: 700; color: #0F172A;");
+    trHead->addWidget(trTitle);
+    trHead->addStretch();
+    trHead->addWidget(trVal);
+    auto *trBar = new QProgressBar(statsCard);
+    trBar->setRange(0, 100);
+    trBar->setValue(0);
+    trBar->setTextVisible(false);
+    trCol->addLayout(trHead);
+    trCol->addWidget(trBar);
+
+    auto *tmCol = new QVBoxLayout();
+    auto *tmTitle = new QLabel("Время", statsCard);
+    tmTitle->setObjectName("atomMuted");
+    auto *tmVal = new QLabel("00:00:00", statsCard);
+    tmVal->setStyleSheet("font-size: 18px; font-weight: 800; color: #0F172A;");
+    tmCol->addWidget(tmTitle);
+    tmCol->addWidget(tmVal);
+
+    auto *dlCol = new QVBoxLayout();
+    auto *dlTitle = new QLabel("Задержка", statsCard);
+    dlTitle->setObjectName("atomMuted");
+    auto *dlVal = new QLabel("— мс", statsCard);
+    dlVal->setStyleSheet("font-size: 18px; font-weight: 800; color: #1E40AF;");
+    dlCol->addWidget(dlTitle);
+    dlCol->addWidget(dlVal);
+
+    statsLay->addLayout(trCol, 2);
+    statsLay->addLayout(tmCol, 1);
+    statsLay->addLayout(dlCol, 1);
+    homeLay->addWidget(statsCard, 0, Qt::AlignHCenter);
+    pages->addWidget(pageHome);
+
+    // --- PAGE 1: СЕРВЕРЫ ---
+    auto *pageServers = new QWidget(pages);
+    auto *srvsLay = new QVBoxLayout(pageServers);
+    srvsLay->setContentsMargins(12, 8, 12, 8);
+    srvsLay->setSpacing(14);
+
+    auto *srvsTop = new QHBoxLayout();
+    auto *srvsH1 = new QLabel("СЕРВЕРЫ", pageServers);
+    srvsH1->setObjectName("atomH1");
+    auto *srvSearch = new QLineEdit(pageServers);
+    srvSearch->setPlaceholderText("Поиск страны или сервера...");
+    srvSearch->setMaximumWidth(280);
+    auto *autoPickBtn = new QPushButton("⚡ Автовыбор", pageServers);
+    autoPickBtn->setObjectName("atomPrimaryBtn");
+    auto *refreshSrvBtn = new QPushButton("↻ Обновить", pageServers);
+    srvsTop->addWidget(srvsH1);
+    srvsTop->addStretch();
+    srvsTop->addWidget(srvSearch);
+    srvsTop->addWidget(autoPickBtn);
+    srvsTop->addWidget(refreshSrvBtn);
+    srvsLay->addLayout(srvsTop);
+
+    auto *srvScroll = new QScrollArea(pageServers);
+    srvScroll->setWidgetResizable(true);
+    auto *srvGridHost = new QWidget(srvScroll);
+    srvGridHost->setStyleSheet("background: transparent;");
+    auto *srvGrid = new QGridLayout(srvGridHost);
+    srvGrid->setContentsMargins(0, 0, 8, 0);
+    srvGrid->setSpacing(12);
+    srvScroll->setWidget(srvGridHost);
+    srvsLay->addWidget(srvScroll, 1);
+    pages->addWidget(pageServers);
+
+    // --- PAGE 2: ПОДДЕРЖКА (ИИ) ---
+    auto *pageSupport = new QWidget(pages);
+    auto *supLay = new QVBoxLayout(pageSupport);
+    supLay->setContentsMargins(12, 8, 12, 8);
+    supLay->setSpacing(12);
+
+    auto *supH1 = new QLabel("ПОДДЕРЖКА (ИИ-ПОМОЩНИК)", pageSupport);
+    supH1->setObjectName("atomH1");
+    supLay->addWidget(supH1);
+
+    auto *supCard = new QFrame(pageSupport);
+    supCard->setObjectName("atomCard");
+    auto *supCardLay = new QVBoxLayout(supCard);
+    supCardLay->setContentsMargins(18, 18, 18, 18);
+    supCardLay->setSpacing(12);
+
+    auto *supChat = new QTextBrowser(supCard);
+    supChat->setHtml("<p><b>AtomVPN ИИ:</b> Здравствуйте! Помогу с подключением, тарифами, подпиской и настройкой AtomVPN.</p>");
+    supCardLay->addWidget(supChat, 1);
+
+    auto *supRow = new QHBoxLayout();
+    auto *supInput = new QLineEdit(supCard);
+    supInput->setPlaceholderText("Напишите ваш вопрос про AtomVPN...");
+    auto *supSend = new QPushButton("Отправить", supCard);
+    supSend->setObjectName("atomPrimaryBtn");
+    supRow->addWidget(supInput, 1);
+    supRow->addWidget(supSend);
+    supCardLay->addLayout(supRow);
+    supLay->addWidget(supCard, 1);
+    pages->addWidget(pageSupport);
+
+    // --- PAGE 3: ПОМОЩЬ (FAQ) ---
+    auto *pageHelp = new QWidget(pages);
+    auto *helpLay = new QVBoxLayout(pageHelp);
+    helpLay->setContentsMargins(12, 8, 12, 8);
+    helpLay->setSpacing(14);
+
+    auto *helpH1 = new QLabel("ПОМОЩЬ И ИНСТРУКЦИИ", pageHelp);
+    helpH1->setObjectName("atomH1");
+    helpLay->addWidget(helpH1);
+
+    auto *helpScroll = new QScrollArea(pageHelp);
+    helpScroll->setWidgetResizable(true);
+    auto *helpHost = new QWidget(helpScroll);
+    helpHost->setStyleSheet("background: transparent;");
+    auto *helpList = new QVBoxLayout(helpHost);
+    helpList->setSpacing(10);
+
+    struct FaqItem { QString q; QString a; };
+    const QList<FaqItem> faqs = {
+        {"Как включить VPN в первый раз?", "1) Войдите в аккаунт на вкладке «Профиль». 2) Выберите сервер на вкладке «Серверы» или нажмите главную кнопку на «Главной»."},
+        {"Как синхронизировать подписку после оплаты на сайте или в Telegram-боте?", "Откройте «Серверы» и нажмите «↻ Обновить» либо «Профиль» → «Синхронизировать подписку»."},
+        {"VPN подключился, но сайты не открываются — что делать?", "Откройте «Настройки» и включите «Системный прокси» (для браузеров) или «TUN-режим» (для всего трафика и игр)."},
+        {"Как открыть расширенные настройки Throne?", "Нажмите «🛠 Режим Throne» в левом меню — откроется полный интерфейс Throne. Вернуться обратно можно одной кнопкой сверху."}
+    };
+    for (const auto &item : faqs) {
+        auto *card = new QFrame(helpHost);
+        card->setObjectName("atomCard");
+        auto *cl = new QVBoxLayout(card);
+        cl->setContentsMargins(18, 14, 18, 14);
+        auto *qBtn = new QPushButton(item.q + "  ▾", card);
+        qBtn->setStyleSheet("border: none; text-align: left; font-size: 15px; font-weight: 700; padding: 2px; background: transparent;");
+        qBtn->setCursor(Qt::PointingHandCursor);
+        auto *aLbl = new QLabel(item.a, card);
+        aLbl->setWordWrap(true);
+        aLbl->setObjectName("atomMuted");
+        aLbl->setVisible(false);
+        QObject::connect(qBtn, &QPushButton::clicked, aLbl, [aLbl] { aLbl->setVisible(!aLbl->isVisible()); });
+        cl->addWidget(qBtn);
+        cl->addWidget(aLbl);
+        helpList->addWidget(card);
+    }
+    helpList->addStretch();
+    helpScroll->setWidget(helpHost);
+    helpLay->addWidget(helpScroll, 1);
+    pages->addWidget(pageHelp);
+
+    // --- PAGE 4: НАСТРОЙКИ ---
+    auto *pageSettings = new QWidget(pages);
+    auto *setLay = new QVBoxLayout(pageSettings);
+    setLay->setContentsMargins(12, 8, 12, 8);
+    setLay->setSpacing(14);
+
+    auto *setH1 = new QLabel("НАСТРОЙКИ", pageSettings);
+    setH1->setObjectName("atomH1");
+    setLay->addWidget(setH1);
+
+    auto *setCard1 = new QFrame(pageSettings);
+    setCard1->setObjectName("atomCard");
+    auto *sc1 = new QVBoxLayout(setCard1);
+    sc1->setContentsMargins(20, 16, 20, 16);
+    sc1->setSpacing(12);
+    auto *sc1Title = new QLabel("Подключение", setCard1);
+    sc1Title->setStyleSheet("font-size: 15px; font-weight: 700;");
+    auto *chkSysProxy = new QCheckBox("Системный прокси Windows (браузеры и программы)", setCard1);
+    auto *chkTun = new QCheckBox("TUN-режим (весь трафик компьютера, включая игры)", setCard1);
+    if (Configs::dataManager && Configs::dataManager->settingsRepo) {
+        chkSysProxy->setChecked(Configs::dataManager->settingsRepo->spmode_system_proxy);
+        chkTun->setChecked(Configs::dataManager->settingsRepo->spmode_vpn);
+    }
+    sc1->addWidget(sc1Title);
+    sc1->addWidget(chkSysProxy);
+    sc1->addWidget(chkTun);
+    setLay->addWidget(setCard1);
+
+    auto *setCard2 = new QFrame(pageSettings);
+    setCard2->setObjectName("atomCard");
+    auto *sc2 = new QVBoxLayout(setCard2);
+    sc2->setContentsMargins(20, 16, 20, 16);
+    sc2->setSpacing(12);
+    auto *sc2Title = new QLabel("Интерфейс", setCard2);
+    sc2Title->setStyleSheet("font-size: 15px; font-weight: 700;");
+    auto *openThroneBtn = new QPushButton("Открыть полный интерфейс Throne (для опытных)", setCard2);
+    sc2->addWidget(sc2Title);
+    sc2->addWidget(openThroneBtn);
+    setLay->addWidget(setCard2);
+    setLay->addStretch();
+    pages->addWidget(pageSettings);
+
+    // --- PAGE 5: ПРОФИЛЬ И ВХОД ---
+    auto *pageProfile = new QWidget(pages);
+    auto *profLay = new QVBoxLayout(pageProfile);
+    profLay->setContentsMargins(12, 8, 12, 8);
+    profLay->setSpacing(14);
+
+    auto *profH1 = new QLabel("ПРОФИЛЬ", pageProfile);
+    profH1->setObjectName("atomH1");
+    profLay->addWidget(profH1);
+
+    auto *profStack = new QStackedWidget(pageProfile);
+    profLay->addWidget(profStack, 1);
+
+    // Profile subpage 0: Login / Register
+    auto *authBox = new QWidget(profStack);
+    auto *authWrap = new QVBoxLayout(authBox);
+    authWrap->addStretch();
+    auto *authCard = new QFrame(authBox);
+    authCard->setObjectName("atomCard");
+    authCard->setMaximumWidth(460);
+    auto *ac = new QVBoxLayout(authCard);
+    ac->setContentsMargins(24, 24, 24, 24);
+    ac->setSpacing(12);
+
+    auto *authTitle = new QLabel("Вход в аккаунт AtomVPN", authCard);
+    authTitle->setStyleSheet("font-size: 20px; font-weight: 800;");
+    auto *authSub = new QLabel("Подписки с сайта и Telegram-бота синхронизируются автоматически", authCard);
+    authSub->setWordWrap(true);
+    authSub->setObjectName("atomMuted");
+    auto *loginEdit = new QLineEdit(authCard);
+    loginEdit->setPlaceholderText("Логин или Email");
+    auto *passEdit = new QLineEdit(authCard);
+    passEdit->setPlaceholderText("Пароль");
+    passEdit->setEchoMode(QLineEdit::Password);
+    auto *rememberChk = new QCheckBox("Запомнить меня на этом устройстве", authCard);
+    rememberChk->setChecked(true);
+    auto *authErr = new QLabel(authCard);
+    authErr->setStyleSheet("color: #DC2626; font-weight: 600;");
+    authErr->hide();
+
+    auto *authBtnRow = new QHBoxLayout();
+    auto *doLoginBtn = new QPushButton("Войти", authCard);
+    doLoginBtn->setObjectName("atomPrimaryBtn");
+    auto *doRegBtn = new QPushButton("Регистрация", authCard);
+    authBtnRow->addWidget(doLoginBtn);
+    authBtnRow->addWidget(doRegBtn);
+    auto *doGoogleBtn = new QPushButton("Войти через Google", authCard);
+
+    ac->addWidget(authTitle);
+    ac->addWidget(authSub);
+    ac->addWidget(loginEdit);
+    ac->addWidget(passEdit);
+    ac->addWidget(rememberChk);
+    ac->addWidget(authErr);
+    ac->addLayout(authBtnRow);
+    ac->addWidget(doGoogleBtn);
+    authWrap->addWidget(authCard, 0, Qt::AlignHCenter);
+    authWrap->addStretch();
+    profStack->addWidget(authBox);
+
+    // Profile subpage 1: Logged-in card
+    auto *accBox = new QWidget(profStack);
+    auto *accLay = new QVBoxLayout(accBox);
+    accLay->setSpacing(14);
+    auto *accCard = new QFrame(accBox);
+    accCard->setObjectName("atomCard");
+    auto *acl = new QVBoxLayout(accCard);
+    acl->setContentsMargins(24, 20, 24, 20);
+    acl->setSpacing(12);
+
+    auto *accEmailLbl = new QLabel("user@atomvpn", accCard);
+    accEmailLbl->setStyleSheet("font-size: 20px; font-weight: 800;");
+    auto *accTariffBadge = new QLabel("Тариф: Старт", accCard);
+    accTariffBadge->setObjectName("atomBadge");
+    auto *accExpLbl = new QLabel("Активен до: —", accCard);
+    accExpLbl->setObjectName("atomMuted");
+    auto *accBtns = new QHBoxLayout();
+    auto *syncSubBtn = new QPushButton("↻ Синхронизировать подписку", accCard);
+    syncSubBtn->setObjectName("atomPrimaryBtn");
+    auto *buySiteBtn = new QPushButton("Продлить на сайте", accCard);
+    auto *logoutBtn = new QPushButton("Выйти", accCard);
+    accBtns->addWidget(syncSubBtn);
+    accBtns->addWidget(buySiteBtn);
+    accBtns->addStretch();
+    accBtns->addWidget(logoutBtn);
+
+    acl->addWidget(accEmailLbl);
+    acl->addWidget(accTariffBadge, 0, Qt::AlignLeft);
+    acl->addWidget(accExpLbl);
+    acl->addLayout(accBtns);
+    accLay->addWidget(accCard);
+    accLay->addStretch();
+    profStack->addWidget(accBox);
+    pages->addWidget(pageProfile);
+
+    // === HELPERS & STATE BINDINGS ===
+    const QList<QPushButton *> navBtns = {navHome, navServers, navSupport, navHelp, navSettings, navProfile};
+    auto switchPage = [pages, navBtns](int idx) {
+        pages->setCurrentIndex(idx);
+        for (int i = 0; i < navBtns.size(); ++i) {
+            navBtns[i]->setProperty("active", i == idx);
+            repolishWidget(navBtns[i]);
         }
     };
-    updateAccBtn();
-    bar->addWidget(accBtn);
 
-    auto *syncBtn = new QPushButton("↻ Синхронизировать подписку", window);
-    bar->addWidget(syncBtn);
+    auto setShellMode = [window, rootStack, returnBar, throneToolBars, session](bool advanced) {
+        session->advancedMode = advanced;
+        SaveSession(*session);
+        rootStack->setCurrentIndex(advanced && rootStack->count() > 1 ? 1 : 0);
+        if (window->menuBar()) window->menuBar()->setVisible(advanced);
+        for (auto *tb : throneToolBars) {
+            if (tb) tb->setVisible(advanced);
+        }
+        returnBar->setVisible(advanced);
+        if (!advanced) {
+            if (btnTesting) btnTesting->setVisible(false);
+            if (btnRouting) btnRouting->setVisible(false);
+            if (btnTools) btnTools->setVisible(false);
+        }
+    };
+    setShellMode(session->advancedMode);
 
-    auto *supBtn = new QPushButton("💬 Поддержка (ИИ)", window);
-    supBtn->setObjectName("atomPrimaryBtn");
-    bar->addWidget(supBtn);
+    auto refreshProfileUi = [session, profStack, accEmailLbl, accTariffBadge, accExpLbl, navProfile, trVal, trBar] {
+        const bool logged = !session->token.isEmpty();
+        profStack->setCurrentIndex(logged ? 1 : 0);
+        if (logged) {
+            accEmailLbl->setText(session->email.isEmpty() ? session->login : session->email);
+            accTariffBadge->setText("Тариф: " + session->tariff);
+            accExpLbl->setText("Активен до: " + (session->expiresAt.isEmpty() ? "—" : session->expiresAt));
+            navProfile->setText("👤  " + (session->login.isEmpty() ? session->email : session->login));
+            trVal->setText(QString("%1 из %2 ГБ").arg(session->usedGb, 0, 'f', 1).arg(session->totalGb, 0, 'f', 1));
+            const int pct = session->totalGb > 0 ? qBound(0, int((session->usedGb / session->totalGb) * 100.0), 100) : 0;
+            trBar->setValue(pct);
+        } else {
+            navProfile->setText("👤  Войти в аккаунт");
+            trVal->setText("0.0 из 5.0 ГБ");
+            trBar->setValue(0);
+        }
+    };
+    refreshProfileUi();
 
-    auto *advBtn = new QPushButton(session->advancedMode ? "Режим: Расширенный" : "Режим: Простой", window);
-    bar->addWidget(advBtn);
+    auto *rebuildPtr = new std::function<void()>();
+    *rebuildPtr = [srvGrid, srvGridHost, srvSearch, selectedProfileId, mw, srvNameLbl, srvProtoLbl, srvPingLbl, dlVal, switchPage, rebuildPtr]() -> void {
+        while (QLayoutItem *it = srvGrid->takeAt(0)) {
+            if (it->widget()) it->widget()->deleteLater();
+            delete it;
+        }
+        if (!Configs::dataManager || !Configs::dataManager->profilesRepo) return;
+        const QString filter = srvSearch->text().trimmed().toLower();
+        const auto ids = Configs::dataManager->profilesRepo->GetAllProfileIds();
+        if (*selectedProfileId < 0 && !ids.isEmpty()) {
+            *selectedProfileId = ids.first();
+        }
+        int col = 0, row = 0;
+        for (int id : ids) {
+            auto p = Configs::dataManager->profilesRepo->GetProfile(id);
+            if (!p) continue;
+            if (!filter.isEmpty() && !p->name.toLower().contains(filter)) continue;
+            const bool isSel = (id == *selectedProfileId);
+            if (isSel) {
+                srvNameLbl->setText(p->name);
+                srvProtoLbl->setText((p->type.isEmpty() ? "VLESS" : p->type.toUpper()) + " • AtomVPN");
+                const QString pingTxt = p->latency > 0 ? QString("%1 мс").arg(p->latency) : "— мс";
+                srvPingLbl->setText(pingTxt);
+                dlVal->setText(pingTxt);
+            }
 
-    auto syncFromServer = [window, nam, session, updateAccBtn](bool interactive) {
+            auto *card = new QFrame(srvGridHost);
+            card->setObjectName("atomServerCard");
+            card->setProperty("active", isSel);
+            auto *cl = new QVBoxLayout(card);
+            cl->setContentsMargins(16, 14, 16, 14);
+            cl->setSpacing(6);
+
+            auto *nm = new QLabel(p->name, card);
+            nm->setStyleSheet("font-size: 14px; font-weight: 700; color: #0F172A;");
+            nm->setWordWrap(true);
+            auto *meta = new QLabel(QString("%1 • %2")
+                .arg(p->type.toUpper(), p->latency > 0 ? QString("%1 мс").arg(p->latency) : "готов"), card);
+            meta->setObjectName("atomMuted");
+            auto *btn = new QPushButton(isSel ? "Выбран ✓" : "Выбрать", card);
+            if (isSel) btn->setObjectName("atomPrimaryBtn");
+
+            QObject::connect(btn, &QPushButton::clicked, card, [id, selectedProfileId, mw, switchPage, rebuildPtr] {
+                *selectedProfileId = id;
+                if (mw) mw->profile_start(id);
+                (*rebuildPtr)();
+                switchPage(0);
+            });
+
+            cl->addWidget(nm);
+            cl->addWidget(meta);
+            cl->addWidget(btn);
+            srvGrid->addWidget(card, row, col);
+            col = (col + 1) % 3;
+            if (col == 0) ++row;
+        }
+        if (ids.isEmpty()) {
+            auto *empty = new QLabel("Серверы появятся после входа и синхронизации подписки.", srvGridHost);
+            empty->setObjectName("atomMuted");
+            srvGrid->addWidget(empty, 0, 0);
+        }
+    };
+    auto rebuildServerCards = [rebuildPtr] { (*rebuildPtr)(); };
+    rebuildServerCards();
+
+    auto syncFromServer = [window, nam, session, refreshProfileUi, rebuildServerCards](bool interactive) {
         if (session->token.isEmpty()) return;
         auto *reply = nam->get(makeApiRequest("/api/sub/me", session->token));
-        QObject::connect(reply, &QNetworkReply::finished, window, [window, reply, session, updateAccBtn, interactive] {
+        QObject::connect(reply, &QNetworkReply::finished, window, [window, reply, session, refreshProfileUi, rebuildServerCards, interactive] {
             const QByteArray raw = reply->readAll();
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             reply->deleteLater();
@@ -450,56 +753,203 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             session->usedGb = u.value("traffic_used_gb").toDouble(session->usedGb);
             session->totalGb = u.value("traffic_total_gb").toDouble(session->totalGb);
             SaveSession(*session);
-            updateAccBtn();
+            refreshProfileUi();
             upsertAtomSubscriptionGroup(session->subUrl);
-
-            const QDate exp = QDate::fromString(session->expiresAt.left(10), "yyyy-MM-dd");
-            if (exp.isValid()) {
-                const int days = QDate::currentDate().daysTo(exp);
-                if (days <= 5) {
-                    QMessageBox::information(window, "AtomVPN — Напоминание",
-                        days <= 0 ? "Подписка истекла. Пополните её на сайте AtomVPN."
-                                  : QString("До конца подписки осталось %1 дн. Не забудьте пополнить!").arg(days));
-                }
-            }
+            QTimer::singleShot(1200, window, [rebuildServerCards] { rebuildServerCards(); });
             if (interactive) {
                 QMessageBox::information(window, "AtomVPN", "Подписка синхронизирована: " + session->tariff);
             }
         });
     };
 
-    QObject::connect(accBtn, &QPushButton::clicked, window, [window, nam, session, updateAccBtn, syncFromServer] {
-        AtomAuthDialog dlg(nam, window);
-        if (dlg.exec() == QDialog::Accepted) {
-            *session = dlg.resultSession();
-            updateAccBtn();
-            syncFromServer(false);
+    // Navigation clicks
+    QObject::connect(navHome, &QPushButton::clicked, window, [switchPage] { switchPage(0); });
+    QObject::connect(navServers, &QPushButton::clicked, window, [switchPage, rebuildServerCards] {
+        rebuildServerCards();
+        switchPage(1);
+    });
+    QObject::connect(navSupport, &QPushButton::clicked, window, [switchPage] { switchPage(2); });
+    QObject::connect(navHelp, &QPushButton::clicked, window, [switchPage] { switchPage(3); });
+    QObject::connect(navSettings, &QPushButton::clicked, window, [switchPage] { switchPage(4); });
+    QObject::connect(navProfile, &QPushButton::clicked, window, [switchPage] { switchPage(5); });
+    QObject::connect(srvChangeBtn, &QPushButton::clicked, window, [switchPage, rebuildServerCards] {
+        rebuildServerCards();
+        switchPage(1);
+    });
+    QObject::connect(navThrone, &QPushButton::clicked, window, [setShellMode] { setShellMode(true); });
+    QObject::connect(openThroneBtn, &QPushButton::clicked, window, [setShellMode] { setShellMode(true); });
+    QObject::connect(backToAtomBtn, &QPushButton::clicked, window, [setShellMode] { setShellMode(false); });
+    QObject::connect(srvSearch, &QLineEdit::textChanged, window, [rebuildServerCards] { rebuildServerCards(); });
+    QObject::connect(refreshSrvBtn, &QPushButton::clicked, window, [syncFromServer, rebuildServerCards] {
+        syncFromServer(true);
+        rebuildServerCards();
+    });
+    QObject::connect(autoPickBtn, &QPushButton::clicked, window, [mw, selectedProfileId, rebuildServerCards, switchPage] {
+        if (!Configs::dataManager || !Configs::dataManager->profilesRepo) return;
+        int bestId = -1, bestLat = 999999;
+        for (int id : Configs::dataManager->profilesRepo->GetAllProfileIds()) {
+            auto p = Configs::dataManager->profilesRepo->GetProfile(id);
+            if (!p) continue;
+            if (bestId < 0 || (p->latency > 0 && p->latency < bestLat)) {
+                bestId = id;
+                if (p->latency > 0) bestLat = p->latency;
+            }
         }
-    });
-    QObject::connect(syncBtn, &QPushButton::clicked, window, [syncFromServer] { syncFromServer(true); });
-    QObject::connect(supBtn, &QPushButton::clicked, window, [window, nam] {
-        AtomSupportDialog dlg(nam, window);
-        dlg.exec();
-    });
-    QObject::connect(advBtn, &QPushButton::clicked, window, [session, advBtn, applySimpleMode] {
-        session->advancedMode = !session->advancedMode;
-        SaveSession(*session);
-        applySimpleMode(!session->advancedMode);
-        advBtn->setText(session->advancedMode ? "Режим: Расширенный" : "Режим: Простой");
+        if (bestId >= 0 && mw) {
+            *selectedProfileId = bestId;
+            mw->profile_start(bestId);
+            rebuildServerCards();
+            switchPage(0);
+        }
     });
 
-    QTimer::singleShot(400, window, [window, nam, session, updateAccBtn, syncFromServer] {
-        if (session->token.isEmpty()) {
-            AtomAuthDialog dlg(nam, window);
-            if (dlg.exec() == QDialog::Accepted) {
-                *session = dlg.resultSession();
-                updateAccBtn();
-                syncFromServer(false);
+    // Main Power Button
+    QObject::connect(powerBtn, &QPushButton::clicked, window, [mw, selectedProfileId, switchPage] {
+        if (!mw) return;
+        if (mw->runningSnapshot()) {
+            mw->profile_stop();
+            return;
+        }
+        int id = *selectedProfileId;
+        if (id < 0 && Configs::dataManager && Configs::dataManager->profilesRepo) {
+            const auto ids = Configs::dataManager->profilesRepo->GetAllProfileIds();
+            if (!ids.isEmpty()) id = ids.first();
+        }
+        if (id < 0) {
+            switchPage(5);
+            return;
+        }
+        *selectedProfileId = id;
+        mw->profile_start(id);
+    });
+
+    // Settings toggles -> Throne engine
+    QObject::connect(chkSysProxy, &QCheckBox::toggled, window, [mw](bool on) {
+        if (mw && mw->connection()) mw->connection()->setSystemProxy(on);
+    });
+    QObject::connect(chkTun, &QCheckBox::toggled, window, [mw](bool on) {
+        if (mw && mw->connection()) mw->connection()->setTun(on);
+    });
+
+    // AI Support send
+    auto sendAi = [nam, supInput, supChat, supSend] {
+        const QString text = supInput->text().trimmed();
+        if (text.isEmpty()) return;
+        supInput->clear();
+        supChat->append(QString("<p><b>Вы:</b> %1</p>").arg(text.toHtmlEscaped()));
+        supSend->setEnabled(false);
+
+        QJsonObject body;
+        body["message"] = text;
+        auto *reply = nam->post(makeApiRequest("/api/ai"), QJsonDocument(body).toJson());
+        QObject::connect(reply, &QNetworkReply::finished, supChat, [reply, supChat, supSend] {
+            supSend->setEnabled(true);
+            const QByteArray raw = reply->readAll();
+            const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            reply->deleteLater();
+            const auto obj = QJsonDocument::fromJson(raw).object();
+            const QString ans = obj.value("reply").toString(obj.value("answer").toString());
+            if (code == 200 && !ans.isEmpty()) {
+                supChat->append(QString("<p><b>AtomVPN ИИ:</b> %1</p>").arg(ans.toHtmlEscaped()));
+            } else {
+                supChat->append("<p><b>AtomVPN ИИ:</b> Сервер поддержки временно недоступен.</p>");
             }
-        } else {
+        });
+    };
+    QObject::connect(supSend, &QPushButton::clicked, window, sendAi);
+    QObject::connect(supInput, &QLineEdit::returnPressed, window, sendAi);
+
+    // Auth handlers
+    auto submitAuth = [nam, session, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage](const QString &endpoint) {
+        const QString login = loginEdit->text().trimmed();
+        const QString pass = passEdit->text();
+        if (endpoint != "/api/auth/google" && (login.isEmpty() || pass.isEmpty())) {
+            authErr->setText("Введите логин/email и пароль.");
+            authErr->show();
+            return;
+        }
+        authErr->hide();
+        QJsonObject body;
+        body["login"] = login;
+        body["email"] = login;
+        body["password"] = pass;
+        if (endpoint == "/api/auth/google") {
+            body["email"] = login.isEmpty() ? QString("google_user@atomvpn.local") : login;
+        }
+        auto *reply = nam->post(makeApiRequest(endpoint), QJsonDocument(body).toJson());
+        QObject::connect(reply, &QNetworkReply::finished, authErr, [reply, session, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage] {
+            const QByteArray raw = reply->readAll();
+            const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            reply->deleteLater();
+            const auto obj = QJsonDocument::fromJson(raw).object();
+            if (code < 200 || code >= 300 || obj.value("token").toString().isEmpty()) {
+                authErr->setText(obj.value("error").toString("Ошибка авторизации. Проверьте данные."));
+                authErr->show();
+                return;
+            }
+            const auto u = obj.value("user").toObject();
+            session->token = obj.value("token").toString();
+            session->login = u.value("login").toString();
+            session->email = u.value("email").toString();
+            session->tariff = u.value("tariff").toString("Старт");
+            session->expiresAt = u.value("expires_at").toString();
+            session->subUrl = u.value("sub_url").toString();
+            session->usedGb = u.value("traffic_used_gb").toDouble(0.0);
+            session->totalGb = u.value("traffic_total_gb").toDouble(5.0);
+            session->remember = rememberChk->isChecked();
+            SaveSession(*session);
+            refreshProfileUi();
             syncFromServer(false);
+            switchPage(0);
+        });
+    };
+    QObject::connect(doLoginBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/login"); });
+    QObject::connect(doRegBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/register"); });
+    QObject::connect(doGoogleBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/google"); });
+    QObject::connect(syncSubBtn, &QPushButton::clicked, window, [syncFromServer] { syncFromServer(true); });
+    QObject::connect(buySiteBtn, &QPushButton::clicked, window, [] { QDesktopServices::openUrl(QUrl(QString::fromLatin1(kSiteBase))); });
+    QObject::connect(logoutBtn, &QPushButton::clicked, window, [session, refreshProfileUi] {
+        ClearSession();
+        session->token.clear();
+        refreshProfileUi();
+    });
+
+    // Live 1s connection & timer poll
+    auto *liveTimer = new QTimer(window);
+    QObject::connect(liveTimer, &QTimer::timeout, window, [mw, powerBtn, statusTitle, statusSub, sideDot, tmVal, connectedSinceMs, srvNameLbl] {
+        const auto runProf = mw ? mw->runningSnapshot() : nullptr;
+        const bool isConn = (runProf != nullptr);
+        if (powerBtn->property("connected").toBool() != isConn) {
+            powerBtn->setProperty("connected", isConn);
+            repolishWidget(powerBtn);
+        }
+        if (isConn) {
+            if (*connectedSinceMs == 0) *connectedSinceMs = QDateTime::currentMSecsSinceEpoch();
+            const qint64 secs = qMax<qint64>(0, (QDateTime::currentMSecsSinceEpoch() - *connectedSinceMs) / 1000);
+            const QString hhmmss = QString("%1:%2:%3")
+                .arg(secs / 3600, 2, 10, QChar('0'))
+                .arg((secs % 3600) / 60, 2, 10, QChar('0'))
+                .arg(secs % 60, 2, 10, QChar('0'));
+            statusTitle->setText("ПОДКЛЮЧЁН");
+            statusSub->setText("Работаю • " + runProf->name);
+            sideDot->setStyleSheet("color: #16A34A; font-size: 14px;");
+            tmVal->setText(hhmmss);
+            srvNameLbl->setText(runProf->name);
+        } else {
+            *connectedSinceMs = 0;
+            statusTitle->setText("ОТКЛЮЧЁН");
+            statusSub->setText("Нажмите на кнопку ниже для подключения");
+            sideDot->setStyleSheet("color: #94A3B8; font-size: 14px;");
+            tmVal->setText("00:00:00");
         }
     });
+    liveTimer->start(1000);
+
+    // Initial landing page: Home if logged in, Profile/Auth if not
+    switchPage(session->token.isEmpty() ? 5 : 0);
+    if (!session->token.isEmpty()) {
+        QTimer::singleShot(500, window, [syncFromServer] { syncFromServer(false); });
+    }
 }
 
 } // namespace AtomVpn
