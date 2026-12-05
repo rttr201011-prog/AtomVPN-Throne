@@ -126,11 +126,14 @@ void ApplySoftBentoTheme(QMainWindow *window) {
         QFrame#atomServerCard[active="true"] {
             background-color: #EFF6FF; border: 2px solid #1E40AF;
         }
+        QFrame#atomNavGroup {
+            background-color: #E6ECFA; border: 1px solid #DCE4F5; border-radius: 16px;
+        }
         QPushButton#atomNavBtn {
-            background-color: #F8FAFC; color: #334155; border: 1px solid #CBD5E1;
+            background-color: transparent; color: #334155; border: 1px solid transparent;
             border-radius: 12px; padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
         }
-        QPushButton#atomNavBtn:hover { background-color: #E0E7FF; color: #1E40AF; border-color: #93C5FD; }
+        QPushButton#atomNavBtn:hover { background-color: #FFFFFF; color: #1E40AF; border-color: #CBD5E1; }
         QPushButton#atomNavBtn[active="true"] {
             background-color: #1E40AF; color: #FFFFFF; border: 1px solid #1E40AF; font-weight: 700;
         }
@@ -250,9 +253,9 @@ protected:
         p.setRenderHint(QPainter::Antialiasing, true);
 
         const QPointF center(width() / 2.0, height() / 2.0);
-        const QColor accent = m_connected ? QColor("#16A34A") : QColor("#1E40AF");
+        const QColor accent = m_connected ? QColor("#16A34A") : QColor("#0F172A");
         const QColor glow = m_connected ? QColor(22, 163, 74, m_hover ? 52 : 34)
-                                        : QColor(30, 64, 175, m_hover ? 48 : 28);
+                                        : QColor(30, 64, 175, m_hover ? 32 : 16);
 
         // Soft pulsing outer halo
         const double pulse = 1.0 + 0.04 * qSin(m_phase * 2.0);
@@ -357,20 +360,27 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         return b;
     };
 
+    auto *navGroup = new QFrame(sidebar);
+    navGroup->setObjectName("atomNavGroup");
+    auto *navGroupLay = new QHBoxLayout(navGroup);
+    navGroupLay->setContentsMargins(4, 4, 4, 4);
+    navGroupLay->setSpacing(4);
     auto *navHome = makeNavBtn("Главная");
     auto *navServers = makeNavBtn("Серверы");
     auto *navSupport = makeNavBtn("Поддержка ИИ");
     auto *navHelp = makeNavBtn("Помощь");
     auto *navSettings = makeNavBtn("Настройки");
-    sideLay->addWidget(navHome);
-    sideLay->addWidget(navServers);
-    sideLay->addWidget(navSupport);
-    sideLay->addWidget(navHelp);
-    sideLay->addWidget(navSettings);
-
+    navGroupLay->addWidget(navHome);
+    navGroupLay->addWidget(navServers);
+    navGroupLay->addWidget(navSupport);
+    navGroupLay->addWidget(navHelp);
+    navGroupLay->addWidget(navSettings);
+    sideLay->addStretch();
+    sideLay->addWidget(navGroup);
     sideLay->addStretch();
 
     auto *navProfile = makeNavBtn("Профиль");
+    navProfile->setObjectName("atomPrimaryBtn");
     sideLay->addWidget(navProfile);
 
     shellLay->addWidget(sidebar);
