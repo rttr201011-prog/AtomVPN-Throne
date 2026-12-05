@@ -184,7 +184,7 @@ static void upsertAtomSubscriptionGroup(const QString &subUrl) {
         targetGroupId = g->id;
     }
     if (targetGroupId >= 0) {
-        Subscription::groupUpdater->AsyncUpdate(subUrl, Subscription::GroupUpdater::Surface::Log, targetGroupId);
+        Subscription::updater()->RefreshGroup(targetGroupId, nullptr, Subscription::GroupUpdater::Surface::Log);
     }
 }
 
@@ -634,7 +634,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         }
     };
 
-    auto setShellMode = [window, rootStack, returnBar, throneToolBars, session](bool advanced) {
+    auto setShellMode = [window, rootStack, returnBar, throneToolBars, session, btnTesting, btnRouting, btnTools](bool advanced) {
         session->advancedMode = advanced;
         SaveSession(*session);
         rootStack->setCurrentIndex(advanced && rootStack->count() > 1 ? 1 : 0);
@@ -825,10 +825,18 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
     // Settings toggles -> Throne engine
     QObject::connect(chkSysProxy, &QCheckBox::toggled, window, [mw](bool on) {
-        if (mw && mw->connection()) mw->connection()->setSystemProxy(on);
+        if (!mw) return;
+        if (auto *act = mw->findChild<QAction *>("menu_spmode_system_proxy")) {
+            act->setChecked(on);
+            emit act->triggered(on);
+        }
     });
     QObject::connect(chkTun, &QCheckBox::toggled, window, [mw](bool on) {
-        if (mw && mw->connection()) mw->connection()->setTun(on);
+        if (!mw) return;
+        if (auto *act = mw->findChild<QAction *>("menu_spmode_vpn")) {
+            act->setChecked(on);
+            emit act->triggered(on);
+        }
     });
 
     // AI Support send
