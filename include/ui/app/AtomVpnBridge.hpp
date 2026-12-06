@@ -12,6 +12,8 @@ namespace AtomVpn {
 
 struct UserSession {
     QString token;
+    QString accountId;
+    QString name;
     QString login;
     QString email;
     QString tariff;

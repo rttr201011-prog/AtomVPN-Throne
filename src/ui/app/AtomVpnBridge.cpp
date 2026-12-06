@@ -74,6 +74,8 @@ UserSession LoadSession() {
     s.advancedMode = st.value("advancedMode", false).toBool();
     if (s.remember) {
         s.token = st.value("token").toString();
+        s.accountId = st.value("accountId").toString();
+        s.name = st.value("name").toString();
         s.login = st.value("login").toString();
         s.email = st.value("email").toString();
         s.tariff = st.value("tariff", "Старт").toString();
@@ -91,6 +93,8 @@ void SaveSession(const UserSession &s) {
     st.setValue("advancedMode", s.advancedMode);
     if (s.remember) {
         st.setValue("token", s.token);
+        st.setValue("accountId", s.accountId);
+        st.setValue("name", s.name);
         st.setValue("login", s.login);
         st.setValue("email", s.email);
         st.setValue("tariff", s.tariff);
@@ -706,6 +710,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto *authSub = new QLabel("Подписки с сайта и Telegram-бота синхронизируются автоматически", authCard);
     authSub->setWordWrap(true);
     authSub->setObjectName("atomMuted");
+    auto *nameEdit = new QLineEdit(authCard);
+    nameEdit->setPlaceholderText("Имя (для регистрации, например Алексей)");
     auto *loginEdit = new QLineEdit(authCard);
     loginEdit->setPlaceholderText("Логин или Email");
     auto *passEdit = new QLineEdit(authCard);
@@ -727,6 +733,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
     ac->addWidget(authTitle);
     ac->addWidget(authSub);
+    ac->addWidget(nameEdit);
     ac->addWidget(loginEdit);
     ac->addWidget(passEdit);
     ac->addWidget(rememberChk);
@@ -887,9 +894,10 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         const bool logged = !session->token.isEmpty();
         profStack->setCurrentIndex(logged ? 1 : 0);
         if (logged) {
-            const QString dispName = session->login.isEmpty() ? session->email : session->login;
+            const QString dispName = !session->name.isEmpty() ? session->name
+                                   : (session->login.isEmpty() ? session->email : session->login);
             avatarLbl->setText(dispName.isEmpty() ? "A" : dispName.left(1).toUpper());
-            accLoginLbl->setText(dispName);
+            accLoginLbl->setText(session->accountId.isEmpty() ? dispName : QString("%1  •  ID: %2").arg(dispName, session->accountId));
             accEmailLbl->setText(session->email);
             accTariffBadge->setText(session->tariff.toUpper());
             accExpLbl->setText("Активен до: " + (session->expiresAt.isEmpty() ? "—" : session->expiresAt));
@@ -985,6 +993,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
                 return;
             }
             const auto u = QJsonDocument::fromJson(raw).object().value("user").toObject();
+            session->accountId = u.value("id").toString(session->accountId);
+            session->name = u.value("name").toString(session->name);
             session->tariff = u.value("tariff").toString(session->tariff);
             session->expiresAt = u.value("expires_at").toString(session->expiresAt);
             session->subUrl = u.value("sub_url").toString(session->subUrl);
@@ -1272,7 +1282,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     new QShortcut(QKeySequence(Qt::Key_Enter), supInput, sendAi, Qt::WidgetShortcut);
 
     // Auth handlers
-    auto submitAuth = [nam, session, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage](const QString &endpoint) {
+    auto submitAuth = [nam, session, nameEdit, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage](const QString &endpoint) {
+        const QString nm = nameEdit->text().trimmed();
         const QString login = loginEdit->text().trimmed();
         const QString pass = passEdit->text();
         if (endpoint != "/api/auth/google" && (login.isEmpty() || pass.isEmpty())) {
@@ -1282,6 +1293,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         }
         authErr->hide();
         QJsonObject body;
+        body["name"] = nm;
         body["login"] = login;
         body["email"] = login;
         body["password"] = pass;
@@ -1301,6 +1313,8 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             }
             const auto u = obj.value("user").toObject();
             session->token = obj.value("token").toString();
+            session->accountId = u.value("id").toString();
+            session->name = u.value("name").toString();
             session->login = u.value("login").toString();
             session->email = u.value("email").toString();
             session->tariff = u.value("tariff").toString("Старт");
