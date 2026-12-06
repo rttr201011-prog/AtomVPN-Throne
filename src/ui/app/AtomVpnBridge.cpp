@@ -1242,7 +1242,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
                 QJsonObject sysInst; sysInst["parts"] = QJsonArray{sysPart};
                 QJsonObject usrPart; usrPart["text"] = text.left(800);
                 QJsonObject usrMsg; usrMsg["role"] = "user"; usrMsg["parts"] = QJsonArray{usrPart};
-                QJsonObject genCfg; genCfg["maxOutputTokens"] = 350; genCfg["temperature"] = 0.35;
+                QJsonObject genCfg; genCfg["maxOutputTokens"] = 1024; genCfg["temperature"] = 0.35;
                 QJsonObject gbody; gbody["systemInstruction"] = sysInst; gbody["contents"] = QJsonArray{usrMsg}; gbody["generationConfig"] = genCfg;
 
                 auto *greply = nam->post(greq, QJsonDocument(gbody).toJson());
