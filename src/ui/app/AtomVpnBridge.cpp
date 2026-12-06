@@ -1224,13 +1224,41 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         QJsonObject body;
         body["message"] = text;
         auto *reply = nam->post(makeApiRequest("/api/ai"), QJsonDocument(body).toJson());
-        QObject::connect(reply, &QNetworkReply::finished, supChat, [reply, supChat, supSend] {
-            supSend->setEnabled(true);
+        QObject::connect(reply, &QNetworkReply::finished, supChat, [nam, text, reply, supChat, supSend] {
             const QByteArray raw = reply->readAll();
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             reply->deleteLater();
             const auto obj = QJsonDocument::fromJson(raw).object();
             const QString ans = obj.value("reply").toString(obj.value("answer").toString());
+            const bool filtered = obj.value("filtered").toBool(false);
+            const QString model = obj.value("model").toString();
+
+            const QString gkey = obj.value("gemini_key").toString();
+            if (code == 200 && !filtered && model == "local-fallback" && !gkey.isEmpty()) {
+                QNetworkRequest greq(QUrl("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=" + gkey));
+                greq.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+                QJsonObject sysPart;
+                sysPart["text"] = "Ты — официальный ИИ-помощник службы поддержки AtomVPN. Отвечай ТОЛЬКО на русском, кратко (2-5 предложений) и ТОЛЬКО по вопросам AtomVPN и VPN (тарифы Старт/Базовый/Максимум, установка Windows/Android/iPhone/incy/Happ/Linux, подписка, раздельное туннелирование, оплата). На любые посторонние темы — вежливо отказывай.";
+                QJsonObject sysInst; sysInst["parts"] = QJsonArray{sysPart};
+                QJsonObject usrPart; usrPart["text"] = text.left(800);
+                QJsonObject usrMsg; usrMsg["role"] = "user"; usrMsg["parts"] = QJsonArray{usrPart};
+                QJsonObject genCfg; genCfg["maxOutputTokens"] = 350; genCfg["temperature"] = 0.35;
+                QJsonObject gbody; gbody["systemInstruction"] = sysInst; gbody["contents"] = QJsonArray{usrMsg}; gbody["generationConfig"] = genCfg;
+
+                auto *greply = nam->post(greq, QJsonDocument(gbody).toJson());
+                QObject::connect(greply, &QNetworkReply::finished, supChat, [greply, supChat, supSend, ans] {
+                    supSend->setEnabled(true);
+                    const auto gobj = QJsonDocument::fromJson(greply->readAll()).object();
+                    greply->deleteLater();
+                    const QString gtxt = gobj.value("candidates").toArray().first().toObject()
+                        .value("content").toObject().value("parts").toArray().first().toObject().value("text").toString().trimmed();
+                    const QString finalAns = gtxt.isEmpty() ? ans : gtxt;
+                    supChat->append(QString("<p><b>AtomVPN ИИ:</b> %1</p>").arg(finalAns.toHtmlEscaped()));
+                });
+                return;
+            }
+
+            supSend->setEnabled(true);
             if (code == 200 && !ans.isEmpty()) {
                 supChat->append(QString("<p><b>AtomVPN ИИ:</b> %1</p>").arg(ans.toHtmlEscaped()));
             } else {
