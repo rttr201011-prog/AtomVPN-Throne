@@ -11,6 +11,7 @@
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -115,6 +116,7 @@ void ApplySoftBentoTheme(QMainWindow *window) {
         QApplication::setStyle(fusion);
     }
     window->setWindowTitle("AtomVPN");
+    window->setWindowIcon(QIcon(":/Throne/atom-icon.jpg"));
     // Note: Do NOT set font-family on QMainWindow in QSS to avoid Qt FontChange repolish recursion.
     window->setStyleSheet(R"(
         QMainWindow, QDialog, QMessageBox { background-color: #EEF2F7; color: #0F172A; }
