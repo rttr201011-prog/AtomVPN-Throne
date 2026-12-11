@@ -47,6 +47,7 @@
         <file>icon/lucide/wrench@3x.png</file>
     </qresource>
     <qresource prefix="/Throne">
+        <file alias="atom-icon.jpg">public/atom-icon.jpg</file>
         <file alias="Throne.png">public/Throne.png</file>
         <file alias="Off.png">public/Off.png</file>
         <file alias="Connecting.png">public/Connecting.png</file>

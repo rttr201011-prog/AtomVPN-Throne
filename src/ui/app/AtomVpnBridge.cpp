@@ -25,11 +25,11 @@
 #include <QNetworkRequest>
 #include <QPainter>
 #include <QProgressBar>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
-#include <QSslConfiguration>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyleFactory>
@@ -53,7 +53,7 @@
 
 namespace AtomVpn {
 
-static const char *kSiteBase = "https://45-148-116-106.sslip.io:8080";
+static const char *kSiteBase = "https://169-40-37-157.sslip.io:8080";
 
 static QNetworkRequest makeApiRequest(const QString &path, const QString &bearer = {}) {
     QNetworkRequest req(QUrl(QString::fromLatin1(kSiteBase) + path));
@@ -61,9 +61,6 @@ static QNetworkRequest makeApiRequest(const QString &path, const QString &bearer
     if (!bearer.isEmpty()) {
         req.setRawHeader("Authorization", ("Bearer " + bearer).toUtf8());
     }
-    QSslConfiguration ssl = req.sslConfiguration();
-    ssl.setPeerVerifyMode(QSslSocket::VerifyNone);
-    req.setSslConfiguration(ssl);
     return req;
 }
 
@@ -140,7 +137,7 @@ void ApplySoftBentoTheme(QMainWindow *window) {
         }
         QPushButton#atomNavBtn {
             background-color: transparent; color: #334155; border: 1px solid transparent;
-            border-radius: 12px; padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
+            border-radius: 12px; padding: 10px 14px; text-align: left; font-size: 13px; font-weight: 600;
         }
         QPushButton#atomNavBtn:hover { background-color: #FFFFFF; color: #1E40AF; border-color: #CBD5E1; }
         QPushButton#atomNavBtn[active="true"] {
@@ -194,7 +191,7 @@ void ApplySoftBentoTheme(QMainWindow *window) {
 }
 
 static void upsertAtomSubscriptionGroup(const QString &subUrl) {
-    if (subUrl.isEmpty() || !Configs::dataManager || !Configs::dataManager->groupsRepo) return;
+    if (QUrl(subUrl).scheme() != "https" || !Configs::dataManager || !Configs::dataManager->groupsRepo) return;
     int targetGroupId = -1;
     for (const int id : Configs::dataManager->groupsRepo->GetAllGroupIds()) {
         auto g = Configs::dataManager->groupsRepo->GetGroup(id);
@@ -336,31 +333,35 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     }
     window->setCentralWidget(rootStack);
 
-    // Outer shell layout: Top Pages + Bottom Horizontal Dock
-    auto *shellLay = new QVBoxLayout(atomShell);
+    // Match the website's desktop layout: persistent left navigation and content to the right.
+    auto *shellLay = new QHBoxLayout(atomShell);
     shellLay->setContentsMargins(20, 16, 20, 16);
     shellLay->setSpacing(14);
 
     // === CONTENT STACK ===
     auto *pages = new QStackedWidget(atomShell);
     pages->setObjectName("atomContent");
-    shellLay->addWidget(pages, 1);
-
-    // === BOTTOM HORIZONTAL DOCK ===
+    // === LEFT NAVIGATION ===
     auto *sidebar = new QFrame(atomShell);
     sidebar->setObjectName("atomSidebar");
-    sidebar->setFixedHeight(66);
-    auto *sideLay = new QHBoxLayout(sidebar);
-    sideLay->setContentsMargins(16, 8, 16, 8);
-    sideLay->setSpacing(6);
+    sidebar->setFixedWidth(238);
+    auto *sideLay = new QVBoxLayout(sidebar);
+    sideLay->setContentsMargins(16, 20, 16, 16);
+    sideLay->setSpacing(12);
 
+    auto *brandRow = new QHBoxLayout();
+    auto *brandIcon = new QLabel(sidebar);
+    brandIcon->setFixedSize(38, 38);
+    brandIcon->setPixmap(QPixmap(":/Throne/atom-icon.jpg").scaled(38, 38, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     auto *brandLbl = new QLabel("AtomVPN", sidebar);
     brandLbl->setStyleSheet("font-size: 18px; font-weight: 800; color: #1E40AF; letter-spacing: -0.5px;");
     auto *sideDot = new QLabel("●", sidebar);
     sideDot->setStyleSheet("color: #94A3B8; font-size: 12px;");
-    sideLay->addWidget(brandLbl);
-    sideLay->addWidget(sideDot);
-    sideLay->addSpacing(10);
+    brandRow->addWidget(brandIcon);
+    brandRow->addWidget(brandLbl, 1);
+    brandRow->addWidget(sideDot);
+    sideLay->addLayout(brandRow);
+    sideLay->addSpacing(18);
 
     auto makeNavBtn = [sidebar](const QString &text) {
         auto *b = new QPushButton(text, sidebar);
@@ -371,7 +372,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
 
     auto *navGroup = new QFrame(sidebar);
     navGroup->setObjectName("atomNavGroup");
-    auto *navGroupLay = new QHBoxLayout(navGroup);
+    auto *navGroupLay = new QVBoxLayout(navGroup);
     navGroupLay->setContentsMargins(4, 4, 4, 4);
     navGroupLay->setSpacing(4);
     auto *navHome = makeNavBtn("Главная");
@@ -384,7 +385,6 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     navGroupLay->addWidget(navSupport);
     navGroupLay->addWidget(navHelp);
     navGroupLay->addWidget(navSettings);
-    sideLay->addStretch();
     sideLay->addWidget(navGroup);
     sideLay->addStretch();
 
@@ -393,6 +393,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     sideLay->addWidget(navProfile);
 
     shellLay->addWidget(sidebar);
+    shellLay->addWidget(pages, 1);
 
     // --- PAGE 0: ГЛАВНАЯ ---
     auto *pageHome = new QWidget(pages);
@@ -573,7 +574,7 @@ void SetupAtomVpnIntegration(QMainWindow *window,
         {"Как включить VPN в первый раз?", "1) Войдите в аккаунт на вкладке «Профиль». 2) Выберите сервер на вкладке «Серверы» или нажмите главную кнопку на «Главной»."},
         {"Как синхронизировать подписку после оплаты на сайте или в Telegram-боте?", "Откройте «Серверы» и нажмите «↻ Обновить» либо «Профиль» → «Синхронизировать подписку»."},
         {"VPN подключился, но сайты не открываются — что делать?", "Откройте «Настройки» и включите «Системный прокси» (для браузеров) или «TUN-режим» (для всего трафика и игр)."},
-        {"Как открыть расширенные настройки Throne?", "Нажмите «🛠 Режим Throne» в левом меню — откроется полный интерфейс Throne. Вернуться обратно можно одной кнопкой сверху."}
+        {"Чем отличается системный прокси от TUN-режима?", "Системный прокси работает с программами, которые используют настройки прокси Windows. TUN-режим направляет через VPN весь трафик устройства с учётом правил маршрутизации."}
     };
     for (const auto &item : faqs) {
         auto *card = new QFrame(helpHost);
@@ -710,8 +711,6 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto *authSub = new QLabel("Подписки с сайта и Telegram-бота синхронизируются автоматически", authCard);
     authSub->setWordWrap(true);
     authSub->setObjectName("atomMuted");
-    auto *nameEdit = new QLineEdit(authCard);
-    nameEdit->setPlaceholderText("Имя (для регистрации, например Алексей)");
     auto *loginEdit = new QLineEdit(authCard);
     loginEdit->setPlaceholderText("Логин или Email");
     auto *passEdit = new QLineEdit(authCard);
@@ -726,20 +725,17 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto *authBtnRow = new QHBoxLayout();
     auto *doLoginBtn = new QPushButton("Войти", authCard);
     doLoginBtn->setObjectName("atomPrimaryBtn");
-    auto *doRegBtn = new QPushButton("Регистрация", authCard);
+    auto *doRegBtn = new QPushButton("Создать аккаунт на сайте", authCard);
     authBtnRow->addWidget(doLoginBtn);
     authBtnRow->addWidget(doRegBtn);
-    auto *doGoogleBtn = new QPushButton("Войти через Google", authCard);
 
     ac->addWidget(authTitle);
     ac->addWidget(authSub);
-    ac->addWidget(nameEdit);
     ac->addWidget(loginEdit);
     ac->addWidget(passEdit);
     ac->addWidget(rememberChk);
     ac->addWidget(authErr);
     ac->addLayout(authBtnRow);
-    ac->addWidget(doGoogleBtn);
     authWrap->addWidget(authCard, 0, Qt::AlignHCenter);
     authWrap->addStretch();
     profStack->addWidget(authBox);
@@ -981,14 +977,20 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     auto rebuildServerCards = [rebuildPtr] { (*rebuildPtr)(); };
     rebuildServerCards();
 
-    auto syncFromServer = [window, nam, session, refreshProfileUi, rebuildServerCards](bool interactive) {
+    auto syncFromServer = [window, nam, session, refreshProfileUi, rebuildServerCards, switchPage](bool interactive) {
         if (session->token.isEmpty()) return;
         auto *reply = nam->get(makeApiRequest("/api/sub/me", session->token));
-        QObject::connect(reply, &QNetworkReply::finished, window, [window, reply, session, refreshProfileUi, rebuildServerCards, interactive] {
+        QObject::connect(reply, &QNetworkReply::finished, window, [window, reply, session, refreshProfileUi, rebuildServerCards, switchPage, interactive] {
             const QByteArray raw = reply->readAll();
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             reply->deleteLater();
             if (code != 200) {
+                if (code == 401) {
+                    ClearSession();
+                    session->token.clear();
+                    refreshProfileUi();
+                    switchPage(5);
+                }
                 if (interactive) QMessageBox::warning(window, "AtomVPN", "Не удалось синхронизировать аккаунт.");
                 return;
             }
@@ -1282,32 +1284,28 @@ void SetupAtomVpnIntegration(QMainWindow *window,
     new QShortcut(QKeySequence(Qt::Key_Enter), supInput, sendAi, Qt::WidgetShortcut);
 
     // Auth handlers
-    auto submitAuth = [nam, session, nameEdit, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage](const QString &endpoint) {
-        const QString nm = nameEdit->text().trimmed();
+    auto submitAuth = [nam, session, loginEdit, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage]() {
         const QString login = loginEdit->text().trimmed();
         const QString pass = passEdit->text();
-        if (endpoint != "/api/auth/google" && (login.isEmpty() || pass.isEmpty())) {
+        if (login.isEmpty() || pass.isEmpty()) {
             authErr->setText("Введите логин/email и пароль.");
             authErr->show();
             return;
         }
         authErr->hide();
         QJsonObject body;
-        body["name"] = nm;
-        body["login"] = login;
-        body["email"] = login;
+        body["identifier"] = login;
         body["password"] = pass;
-        if (endpoint == "/api/auth/google") {
-            body["email"] = login.isEmpty() ? QString("google_user@atomvpn.local") : login;
-        }
-        auto *reply = nam->post(makeApiRequest(endpoint), QJsonDocument(body).toJson());
-        QObject::connect(reply, &QNetworkReply::finished, authErr, [reply, session, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage] {
+        auto *reply = nam->post(makeApiRequest("/api/auth/login"), QJsonDocument(body).toJson());
+        QObject::connect(reply, &QNetworkReply::finished, authErr, [reply, session, passEdit, rememberChk, authErr, refreshProfileUi, syncFromServer, switchPage] {
             const QByteArray raw = reply->readAll();
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QString networkError = reply->errorString();
             reply->deleteLater();
+            passEdit->clear();
             const auto obj = QJsonDocument::fromJson(raw).object();
             if (code < 200 || code >= 300 || obj.value("token").toString().isEmpty()) {
-                authErr->setText(obj.value("error").toString("Ошибка авторизации. Проверьте данные."));
+                authErr->setText(obj.value("error").toString(code == 0 ? networkError : "Ошибка авторизации. Проверьте данные."));
                 authErr->show();
                 return;
             }
@@ -1329,9 +1327,10 @@ void SetupAtomVpnIntegration(QMainWindow *window,
             switchPage(0);
         });
     };
-    QObject::connect(doLoginBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/login"); });
-    QObject::connect(doRegBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/register"); });
-    QObject::connect(doGoogleBtn, &QPushButton::clicked, window, [submitAuth] { submitAuth("/api/auth/google"); });
+    QObject::connect(doLoginBtn, &QPushButton::clicked, window, submitAuth);
+    QObject::connect(doRegBtn, &QPushButton::clicked, window, [] {
+        QDesktopServices::openUrl(QUrl(QString::fromLatin1(kSiteBase) + "/#/profile"));
+    });
     QObject::connect(syncSubBtn, &QPushButton::clicked, window, [syncFromServer] { syncFromServer(true); });
     QObject::connect(buySiteBtn, &QPushButton::clicked, window, [] { QDesktopServices::openUrl(QUrl(QString::fromLatin1(kSiteBase))); });
     QObject::connect(logoutBtn, &QPushButton::clicked, window, [session, refreshProfileUi] {
